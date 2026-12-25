@@ -1,25 +1,29 @@
 <!DOCTYPE html>
-<html lang="id">
+<html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Generative Music - Tema Rezqbt (Random Progression)</title>
-    <!-- Muat Tone.js dari CDN -->
+    <title>FUMINGLY — Generative Music Studio</title>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
-    <!-- Muat file lokal Tonejs-Instruments.js -->
     <script src="Tonejs-Instruments.js"></script>
-    
     <style>
-        /* TEMA REZQBT: Modern, Gelap, Responsif, dengan aksen Neon */
         :root {
-            --bg-color: #0f172a;
-            --card-bg: #1e293b;
-            --text-main: #f8fafc;
-            --text-muted: #94a3b8;
-            --accent-1: #06b6d4; /* Cyan */
-            --accent-2: #8b5cf6; /* Purple */
+            --bg-deep: #080506;
+            --bg-surface: rgba(18, 12, 14, 0.78);
+            --bg-elevated: rgba(30, 20, 23, 0.72);
+            --border-smoke: rgba(255, 220, 200, 0.11);
+            --border-hot: rgba(255, 110, 64, 0.35);
+            --text-main: #f7f1ee;
+            --text-muted: #a69590;
+            --fume-1: #ff5a36;
+            --fume-2: #ff9f2e;
+            --fume-3: #a12e4b;
+            --fume-glow: rgba(255, 90, 54, 0.28);
             --danger: #f43f5e;
-            --success: #10b981;
+            --ok: #34d399;
+            --radius-lg: 20px;
+            --radius-md: 12px;
+            --radius-sm: 8px;
         }
 
         * {
@@ -28,396 +32,2362 @@
             padding: 0;
         }
 
-        body {
-            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
-            background-color: var(--bg-color);
+        html, body {
+            min-height: 100%;
+            background-color: var(--bg-deep);
             color: var(--text-main);
+            font-family: "Inter", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+            line-height: 1.45;
+            overflow-x: hidden;
+            color-scheme: dark;
+        }
+
+        body {
             display: flex;
             justify-content: center;
             align-items: center;
-            min-height: 100vh;
-            padding: 20px;
+            padding: clamp(14px, 3vw, 32px);
+            position: relative;
         }
 
-        .container {
-            background-color: var(--card-bg);
-            border-radius: 16px;
-            padding: 40px 30px;
-            max-width: 600px;
+        /* Animated ambient smoke plumes & soot grain */
+        .fume-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 0;
+            pointer-events: none;
+            overflow: hidden;
+            background:
+                radial-gradient(ellipse 80% 55% at 50% 108%, color-mix(in srgb, var(--fume-1) 20%, transparent), transparent 68%),
+                radial-gradient(ellipse 65% 45% at 15% 10%, color-mix(in srgb, var(--fume-3) 16%, transparent), transparent 70%),
+                var(--bg-deep);
+            transition: background 1.2s ease;
+        }
+
+        .smoke-plume {
+            position: absolute;
+            border-radius: 50%;
+            filter: blur(70px);
+            opacity: 0.36;
+            will-change: transform, opacity;
+            mix-blend-mode: screen;
+            transition: background 1.2s ease;
+        }
+
+        .plume-1 {
+            width: 52vw;
+            height: 52vw;
+            max-width: 680px;
+            max-height: 680px;
+            left: -12vw;
+            bottom: -24vw;
+            background: radial-gradient(circle, var(--fume-1) 0%, var(--fume-3) 45%, transparent 72%);
+            animation: driftOne 19s ease-in-out infinite alternate;
+        }
+
+        .plume-2 {
+            width: 48vw;
+            height: 48vw;
+            max-width: 620px;
+            max-height: 620px;
+            right: -10vw;
+            bottom: -22vw;
+            background: radial-gradient(circle, var(--fume-2) 0%, var(--fume-1) 42%, transparent 72%);
+            animation: driftTwo 23s ease-in-out infinite alternate;
+        }
+
+        .plume-3 {
+            width: 42vw;
+            height: 42vw;
+            max-width: 520px;
+            max-height: 520px;
+            left: 28vw;
+            top: -20vw;
+            background: radial-gradient(circle, var(--fume-3) 0%, transparent 70%);
+            opacity: 0.25;
+            animation: driftThree 27s ease-in-out infinite alternate;
+        }
+
+        .grain-overlay {
+            position: fixed;
+            inset: 0;
+            z-index: 1;
+            pointer-events: none;
+            opacity: 0.045;
+            background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 220 220' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='1'/%3E%3C/svg%3E");
+        }
+
+        @keyframes driftOne {
+            0%   { transform: translate3d(0, 0, 0) scale(1) rotate(0deg); }
+            100% { transform: translate3d(14vw, -18vh, 0) scale(1.18) rotate(12deg); }
+        }
+
+        @keyframes driftTwo {
+            0%   { transform: translate3d(0, 0, 0) scale(1.04) rotate(0deg); }
+            100% { transform: translate3d(-16vw, -22vh, 0) scale(0.92) rotate(-14deg); }
+        }
+
+        @keyframes driftThree {
+            0%   { transform: translate3d(0, 0, 0) scale(1); }
+            100% { transform: translate3d(-8vw, 14vh, 0) scale(1.22); }
+        }
+
+        /* Main Card */
+        .studio {
+            position: relative;
+            z-index: 2;
             width: 100%;
-            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5), 
-                        0 0 20px rgba(6, 182, 212, 0.1);
-            text-align: center;
-            border-top: 4px solid var(--accent-1);
+            max-width: 920px;
+            background: var(--bg-surface);
+            backdrop-filter: blur(18px);
+            -webkit-backdrop-filter: blur(18px);
+            border: 1px solid var(--border-smoke);
+            border-radius: var(--radius-lg);
+            box-shadow:
+                0 30px 70px rgba(0, 0, 0, 0.72),
+                0 0 60px var(--fume-glow),
+                inset 0 1px 0 rgba(255, 255, 255, 0.08);
+            overflow: hidden;
+            transition: box-shadow 0.9s ease;
+        }
+
+        .studio::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 2px;
+            background: linear-gradient(90deg, transparent, var(--fume-1), var(--fume-2), var(--fume-3), transparent);
+            opacity: 0.9;
+        }
+
+        .studio-inner {
+            padding: clamp(18px, 3.2vw, 32px);
+            display: flex;
+            flex-direction: column;
+            gap: 18px;
+        }
+
+        /* Header */
+        .header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .brand {
+            display: flex;
+            align-items: baseline;
+            gap: 12px;
+            flex-wrap: wrap;
         }
 
         h1 {
-            font-size: 2rem;
-            margin-bottom: 10px;
-            background: linear-gradient(to right, var(--accent-1), var(--accent-2));
+            font-size: clamp(1.6rem, 4vw, 2.3rem);
+            font-weight: 800;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+            background: linear-gradient(110deg, #fff5f0 0%, var(--fume-2) 45%, var(--fume-1) 82%, var(--fume-3) 100%);
+            background-size: 200% auto;
             -webkit-background-clip: text;
+            background-clip: text;
             -webkit-text-fill-color: transparent;
+            animation: emberShift 7s ease-in-out infinite alternate;
         }
 
-        p.subtitle {
+        @keyframes emberShift {
+            0%   { background-position: 0% center; }
+            100% { background-position: 100% center; }
+        }
+
+        .tagline {
+            font-size: 0.78rem;
+            text-transform: uppercase;
+            letter-spacing: 0.16em;
             color: var(--text-muted);
-            margin-bottom: 30px;
-            font-size: 0.95rem;
-            line-height: 1.5;
         }
 
-        .controls {
+        .header-badges {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+
+        .state-chip {
+            display: inline-flex;
+            align-items: center;
+            gap: 7px;
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid var(--border-smoke);
+            color: var(--text-main);
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            background: var(--text-muted);
+            transition: background 0.3s ease, box-shadow 0.3s ease;
+        }
+
+        .state-chip.live .pulse-dot {
+            background: var(--fume-1);
+            box-shadow: 0 0 12px var(--fume-1), 0 0 22px var(--fume-2);
+            animation: pulseGlow 1.1s ease-in-out infinite;
+        }
+
+        .state-chip.ready .pulse-dot {
+            background: var(--ok);
+            box-shadow: 0 0 10px var(--ok);
+        }
+
+        @keyframes pulseGlow {
+            0%, 100% { transform: scale(1); opacity: 1; }
+            50%      { transform: scale(1.35); opacity: 0.65; }
+        }
+
+        /* Visualizer Stage */
+        .stage {
+            position: relative;
+            height: clamp(168px, 28vw, 224px);
+            border-radius: var(--radius-md);
+            background:
+                linear-gradient(180deg, rgba(10, 6, 8, 0.92) 0%, rgba(18, 10, 13, 0.85) 68%, rgba(30, 14, 14, 0.88) 100%);
+            border: 1px solid var(--border-smoke);
+            overflow: hidden;
+            box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.85);
+        }
+
+        #visualizer {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .stage-hud {
+            position: absolute;
+            inset: 0;
+            padding: 14px 18px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+
+        .hud-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+            font-size: 0.74rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            letter-spacing: 0.08em;
+            color: rgba(247, 241, 238, 0.72);
+            text-transform: uppercase;
+        }
+
+        .hud-center {
+            text-align: center;
+            margin: auto 0;
+            transform: translateY(-6px);
+        }
+
+        .live-chord {
+            font-size: clamp(2rem, 6vw, 3.2rem);
+            font-weight: 800;
+            letter-spacing: 0.02em;
+            line-height: 1;
+            color: #fff;
+            text-shadow:
+                0 0 24px color-mix(in srgb, var(--fume-1) 65%, transparent),
+                0 4px 18px rgba(0, 0, 0, 0.9);
+            transition: transform 0.12s ease, opacity 0.2s ease;
+        }
+
+        .live-chord.hit {
+            transform: scale(1.06);
+        }
+
+        .live-roman {
+            margin-top: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            letter-spacing: 0.14em;
+            color: var(--fume-2);
+            text-transform: uppercase;
+            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.9);
+        }
+
+        .hud-bottom {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 10px;
+        }
+
+        .beat-track {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            flex-wrap: wrap;
+        }
+
+        .beat-pip {
+            width: 9px;
+            height: 9px;
+            border-radius: 50%;
+            background: rgba(255, 255, 255, 0.16);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            transition: transform 0.09s ease, background 0.09s ease, box-shadow 0.09s ease;
+        }
+
+        .beat-pip.accent {
+            width: 11px;
+            height: 11px;
+            border-color: rgba(255, 200, 150, 0.35);
+        }
+
+        .beat-pip.active {
+            background: var(--fume-2);
+            box-shadow: 0 0 12px var(--fume-1), 0 0 18px var(--fume-2);
+            transform: scale(1.25);
+        }
+
+        .elapsed-label {
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            font-size: 0.76rem;
+            color: rgba(247, 241, 238, 0.75);
+        }
+
+        /* Controls */
+        .controls-grid {
             display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 15px;
-            margin-bottom: 25px;
-        }
-
-        @media (max-width: 480px) {
-            .controls {
-                grid-template-columns: 1fr;
-            }
+            grid-template-columns: 1.8fr 1fr 1fr 1fr;
+            gap: 10px;
         }
 
         button {
-            padding: 15px 20px;
-            border: none;
-            border-radius: 8px;
-            font-size: 1rem;
-            font-weight: 600;
+            appearance: none;
+            border: 1px solid var(--border-smoke);
+            border-radius: var(--radius-md);
+            padding: 13px 16px;
+            font: inherit;
+            font-size: 0.9rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
             cursor: pointer;
-            transition: all 0.3s ease;
-            display: flex;
+            color: var(--text-main);
+            background: var(--bg-elevated);
+            display: inline-flex;
             align-items: center;
             justify-content: center;
             gap: 8px;
+            min-height: 46px;
+            transition: transform 0.18s ease, box-shadow 0.25s ease, background 0.25s ease, border-color 0.25s ease, opacity 0.2s ease;
+        }
+
+        button:hover:not(:disabled) {
+            transform: translateY(-2px);
+            border-color: rgba(255, 230, 210, 0.28);
+            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+        }
+
+        button:active:not(:disabled) {
+            transform: translateY(0);
         }
 
         button:disabled {
-            opacity: 0.5;
+            opacity: 0.36;
             cursor: not-allowed;
-            transform: none !important;
         }
 
-        #startBtn {
-            background-color: var(--accent-1);
-            color: #000;
-            grid-column: 1 / -1;
+        #generateBtn {
+            background: linear-gradient(125deg, var(--fume-1) 0%, var(--fume-2) 55%, var(--fume-3) 100%);
+            background-size: 180% 180%;
+            color: #140806;
+            border: none;
+            box-shadow: 0 6px 24px var(--fume-glow);
         }
 
-        #startBtn:hover:not(:disabled) {
-            background-color: #08cadd;
-            transform: translateY(-2px);
+        #generateBtn:hover:not(:disabled) {
+            background-position: 100% 50%;
+            box-shadow: 0 10px 30px color-mix(in srgb, var(--fume-1) 50%, transparent);
         }
 
         #stopBtn {
-            background-color: var(--danger);
-            color: white;
+            background: rgba(244, 63, 94, 0.14);
+            border-color: rgba(244, 63, 94, 0.38);
+            color: #fda4af;
         }
 
         #stopBtn:hover:not(:disabled) {
-            background-color: #ff1c45;
-            transform: translateY(-2px);
+            background: rgba(244, 63, 94, 0.26);
         }
 
-        #downloadBtn {
-            background-color: var(--success);
-            color: white;
+        .dl-btn {
+            background: rgba(52, 211, 153, 0.1);
+            border-color: rgba(52, 211, 153, 0.32);
+            color: #6ee7b7;
         }
 
-        #downloadBtn:hover:not(:disabled) {
-            background-color: #0fa674;
-            transform: translateY(-2px);
+        .dl-btn:hover:not(:disabled) {
+            background: rgba(52, 211, 153, 0.2);
         }
 
-        .status-box {
-            background-color: rgba(0, 0, 0, 0.2);
-            border-radius: 8px;
-            padding: 20px;
-            margin-top: 20px;
-            font-family: monospace;
-            font-size: 0.9rem;
-            color: var(--accent-1);
-            min-height: 100px;
+        /* Secondary Utility Strip */
+        .utility-bar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: 14px;
+            padding: 12px 16px;
+            border-radius: var(--radius-md);
+            background: rgba(0, 0, 0, 0.28);
+            border: 1px solid var(--border-smoke);
+        }
+
+        .util-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            flex-wrap: wrap;
+        }
+
+        .util-label {
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        select {
+            background: rgba(24, 16, 18, 0.95);
+            color: var(--text-main);
+            border: 1px solid var(--border-smoke);
+            border-radius: var(--radius-sm);
+            padding: 6px 10px;
+            font: inherit;
+            font-size: 0.82rem;
+            cursor: pointer;
+            outline: none;
+        }
+
+        select:focus {
+            border-color: var(--fume-1);
+        }
+
+        .volume-wrap {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        #muteBtn {
+            min-height: 32px;
+            padding: 4px 10px;
+            font-size: 0.78rem;
+            border-radius: var(--radius-sm);
+        }
+
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 112px;
+            height: 5px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.14);
+            outline: none;
+            cursor: pointer;
+        }
+
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--fume-2), var(--fume-1));
+            box-shadow: 0 0 10px var(--fume-glow);
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        input[type="range"]::-moz-range-thumb {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--fume-2), var(--fume-1));
+            border: 1px solid rgba(255, 255, 255, 0.4);
+        }
+
+        .status-line {
+            font-size: 0.8rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            color: var(--fume-2);
+            min-height: 1.2em;
+        }
+
+        /* Audio Preview */
+        .preview-wrap {
+            display: none;
+            padding: 12px 14px;
+            border-radius: var(--radius-md);
+            background: rgba(0, 0, 0, 0.34);
+            border: 1px solid var(--border-smoke);
+            align-items: center;
+            gap: 12px;
+            flex-wrap: wrap;
+        }
+
+        .preview-wrap.visible {
+            display: flex;
+        }
+
+        .preview-wrap audio {
+            flex: 1 1 240px;
+            height: 36px;
+            filter: sepia(0.2) saturate(1.15);
+        }
+
+        /* Progression Strip */
+        .progression-panel {
             display: flex;
             flex-direction: column;
-            justify-content: center;
             gap: 8px;
-            border: 1px solid rgba(255, 255, 255, 0.05);
+            padding: 14px 16px;
+            border-radius: var(--radius-md);
+            background: rgba(0, 0, 0, 0.25);
+            border: 1px solid var(--border-smoke);
         }
 
-        .info-pill {
-            display: inline-block;
-            background: rgba(139, 92, 246, 0.2);
-            color: #c4b5fd;
-            padding: 5px 12px;
-            border-radius: 20px;
-            font-size: 0.8rem;
-            margin: 4px;
+        .panel-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
         }
 
-        .progression-badge {
-            background: rgba(6, 182, 212, 0.15);
-            color: #22d3ee;
-            padding: 6px 14px;
-            border-radius: 6px;
-            font-weight: bold;
-            font-size: 0.85rem;
-            border: 1px solid rgba(6, 182, 212, 0.3);
+        .chord-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+
+        .chord-pill {
+            flex: 1 1 78px;
+            min-width: 72px;
+            padding: 8px 10px;
+            border-radius: var(--radius-sm);
+            background: rgba(255, 255, 255, 0.035);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            text-align: center;
+            transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease, box-shadow 0.2s ease;
+        }
+
+        .chord-pill .sym {
+            display: block;
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+        }
+
+        .chord-pill .rom {
+            display: block;
+            font-size: 0.7rem;
+            color: var(--text-muted);
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            margin-top: 2px;
+        }
+
+        .chord-pill.active {
+            background: color-mix(in srgb, var(--fume-1) 22%, rgba(20, 12, 14, 0.9));
+            border-color: var(--fume-1);
+            box-shadow: 0 0 18px var(--fume-glow);
+            transform: translateY(-2px);
+        }
+
+        .chord-pill.active .rom {
+            color: var(--fume-2);
+        }
+
+        /* Music Theory Blueprint Grid */
+        .blueprint-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 10px;
+        }
+
+        .theory-card {
+            padding: 13px 14px;
+            border-radius: var(--radius-md);
+            background: rgba(255, 255, 255, 0.028);
+            border: 1px solid rgba(255, 255, 255, 0.075);
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            min-width: 0;
+        }
+
+        .theory-card .label {
+            font-size: 0.68rem;
+            text-transform: uppercase;
+            letter-spacing: 0.13em;
+            color: var(--text-muted);
+            font-weight: 600;
+        }
+
+        .theory-card .value {
+            font-size: 0.95rem;
+            font-weight: 700;
+            color: var(--text-main);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .theory-card .sub {
+            font-size: 0.74rem;
+            color: color-mix(in srgb, var(--fume-2) 82%, var(--text-muted));
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* Geometric Distribution Bars */
+        .geom-strip {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+        }
+
+        .geom-tag {
+            font-size: 0.7rem;
+            font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+            padding: 4px 9px;
+            border-radius: 999px;
+            background: rgba(255, 255, 255, 0.04);
+            border: 1px solid rgba(255, 255, 255, 0.09);
+            color: #e6d8d2;
+        }
+
+        .geom-tag strong {
+            color: var(--fume-2);
+        }
+
+        /* Responsive */
+        @media (max-width: 780px) {
+            .controls-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            #generateBtn {
+                grid-column: 1 / -1;
+            }
+            .blueprint-grid {
+                grid-template-columns: repeat(2, 1fr);
+            }
+        }
+
+        @media (max-width: 520px) {
+            .studio-inner {
+                padding: 15px;
+                gap: 14px;
+            }
+            .controls-grid {
+                grid-template-columns: 1fr 1fr;
+            }
+            #stopBtn {
+                grid-column: 1 / -1;
+            }
+            .blueprint-grid {
+                grid-template-columns: 1fr;
+            }
+            .utility-bar {
+                padding: 10px 12px;
+            }
+            input[type="range"] {
+                width: 96px;
+            }
+            .chord-pill {
+                flex: 1 1 64px;
+                min-width: 60px;
+                padding: 7px 6px;
+            }
         }
     </style>
 </head>
 <body>
-
-    <div class="container">
-        <h1>Random Music Generator</h1>
-        <p class="subtitle">Distribusi Geometrik & Progresi Chord Acak<br>(Tema Rezqbt & Fitur Download)</p>
-        
-        <div class="controls">
-            <button id="startBtn">▶ Mulai & Rekam Musik</button>
-            <button id="stopBtn" disabled>■ Berhenti</button>
-            <button id="downloadBtn" disabled>↓ Download Hasil</button>
-        </div>
-        
-        <div class="status-box">
-            <div id="statusText">Sistem siap. Klik 'Mulai' untuk membuat musik acak.</div>
-            <div id="progressionInfo" style="display: none;"></div>
-            <div id="instrumentInfo" style="display: none;"></div>
-        </div>
+    <div class="fume-backdrop" aria-hidden="true">
+        <div class="smoke-plume plume-1"></div>
+        <div class="smoke-plume plume-2"></div>
+        <div class="smoke-plume plume-3"></div>
     </div>
+    <div class="grain-overlay" aria-hidden="true"></div>
+
+    <main class="studio">
+        <div class="studio-inner">
+            <header class="header">
+                <div class="brand">
+                    <h1>FUMINGLY</h1>
+                    <span class="tagline">Geometric Generative Music</span>
+                </div>
+                <div class="header-badges">
+                    <div class="state-chip" id="entropyChip">
+                        <span id="entropyBadge">Entropy L— · p=0.50</span>
+                    </div>
+                    <div class="state-chip ready" id="stateChip">
+                        <span class="pulse-dot"></span>
+                        <span id="stateLabel">Standby</span>
+                    </div>
+                </div>
+            </header>
+
+            <section class="stage" aria-label="Audio Visualizer">
+                <canvas id="visualizer"></canvas>
+                <div class="stage-hud">
+                    <div class="hud-top">
+                        <span id="sectionHud">Section —</span>
+                        <span id="meterHud">— / — · — BPM</span>
+                    </div>
+                    <div class="hud-center">
+                        <div class="live-chord" id="liveChord">—</div>
+                        <div class="live-roman" id="liveRoman">Press Generate</div>
+                    </div>
+                    <div class="hud-bottom">
+                        <div class="beat-track" id="beatTrack"></div>
+                        <div class="elapsed-label" id="barCounter">Bar 0 · 00:00</div>
+                    </div>
+                </div>
+            </section>
+
+            <section class="controls-grid">
+                <button id="generateBtn" type="button">▶ Generate &amp; Play</button>
+                <button id="stopBtn" type="button" disabled>■ Stop</button>
+                <button id="downloadAudioBtn" class="dl-btn" type="button" disabled>↓ Audio</button>
+                <button id="downloadMidiBtn" class="dl-btn" type="button" disabled>↓ MIDI</button>
+            </section>
+
+            <section class="utility-bar">
+                <div class="util-group">
+                    <span class="util-label">Auto-Stop</span>
+                    <select id="autoStopSelect" aria-label="Auto-Stop Bars">
+                        <option value="0">Endless</option>
+                        <option value="8">8 Bars</option>
+                        <option value="16" selected>16 Bars</option>
+                        <option value="32">32 Bars</option>
+                    </select>
+                </div>
+
+                <div class="status-line" id="statusText">Engine ready.</div>
+
+                <div class="util-group volume-wrap">
+                    <button id="muteBtn" type="button" aria-label="Toggle Mute">Vol</button>
+                    <input type="range" id="volumeSlider" min="0" max="1" step="0.01" value="0.85" aria-label="Master Volume">
+                </div>
+            </section>
+
+            <section class="preview-wrap" id="previewWrap">
+                <span class="util-label">Take Preview</span>
+                <audio id="audioPreview" controls></audio>
+            </section>
+
+            <section class="progression-panel">
+                <div class="panel-head">
+                    <span class="util-label">Harmonic Progression</span>
+                    <span class="geom-tag" id="cadenceTag">Cadence: <strong>—</strong></span>
+                </div>
+                <div class="chord-strip" id="chordStrip">
+                    <div class="chord-pill"><span class="sym">—</span><span class="rom">waiting</span></div>
+                </div>
+            </section>
+
+            <section class="blueprint-grid">
+                <div class="theory-card">
+                    <span class="label">Key &amp; Mode</span>
+                    <span class="value" id="keyValue">—</span>
+                    <span class="sub" id="modeTierSub">Modulation: —</span>
+                </div>
+                <div class="theory-card">
+                    <span class="label">Meter &amp; Tempo</span>
+                    <span class="value" id="tempoValue">—</span>
+                    <span class="sub" id="grooveSub">Swing / Feel: —</span>
+                </div>
+                <div class="theory-card">
+                    <span class="label">Harmony &amp; Voicing</span>
+                    <span class="value" id="harmonyValue">—</span>
+                    <span class="sub" id="voicingSub">Techniques: —</span>
+                </div>
+                <div class="theory-card">
+                    <span class="label">Texture &amp; Rhythm</span>
+                    <span class="value" id="rhythmValue">—</span>
+                    <span class="sub" id="polySub">Polyrhythm: —</span>
+                </div>
+                <div class="theory-card">
+                    <span class="label">Motif &amp; Form</span>
+                    <span class="value" id="formValue">—</span>
+                    <span class="sub" id="motifSub">Transform: —</span>
+                </div>
+                <div class="theory-card">
+                    <span class="label">Space &amp; FX Chain</span>
+                    <span class="value" id="fxValue">—</span>
+                    <span class="sub" id="fxSub">Depth: —</span>
+                </div>
+            </section>
+
+            <section class="geom-strip" id="geomStrip" aria-label="Geometric Draws"></section>
+        </div>
+    </main>
 
     <script>
-        // 1. KATEGORISASI INSTRUMEN 
-        const categories = {
-            harmonic: ['guitar-acoustic', 'guitar-electric', 'guitar-nylon', 'harmonium', 'harp', 'organ', 'piano'],
-            melodic: ['bassoon', 'clarinet', 'flute', 'french-horn', 'saxophone', 'trombone', 'trumpet', 'tuba', 'violin', 'xylophone'],
-            rhythmic: ['bass-electric', 'cello', 'contrabass'] 
-        };
+        (() => {
+            "use strict";
 
-        // 2. POOL PROGRESI CHORD ACAK (Menggunakan Teori Musik Harmonis)
-        const progressionPool = [
-            {
-                name: "C Major Pop (I - V - vi - IV)",
-                chords: [['C4', 'E4', 'G4'], ['G3', 'B3', 'D4'], ['A3', 'C4', 'E4'], ['F3', 'A3', 'C4']],
-                bass: ['C2', 'G1', 'A1', 'F1'],
-                scale: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5']
-            },
-            {
-                name: "A Minor Emotional (i - VI - III - VII)",
-                chords: [['A3', 'C4', 'E4'], ['F3', 'A3', 'C4'], ['C4', 'E4', 'G4'], ['G3', 'B3', 'D4']],
-                bass: ['A1', 'F1', 'C2', 'G1'],
-                scale: ['A3', 'B3', 'C4', 'D4', 'E4', 'F4', 'G4', 'A4']
-            },
-            {
-                name: "G Major Bright (I - vi - IV - V)",
-                chords: [['G3', 'B3', 'D4'], ['E3', 'G3', 'B3'], ['C4', 'E4', 'G4'], ['D4', 'F#4', 'A4']],
-                bass: ['G1', 'E1', 'C2', 'D2'],
-                scale: ['G3', 'A3', 'B3', 'C4', 'D4', 'E4', 'F#4', 'G4']
-            },
-            {
-                name: "D Minor Epic (i - VII - VI - v)",
-                chords: [['D4', 'F4', 'A4'], ['C4', 'E4', 'G4'], ['A#3', 'D4', 'F4'], ['A3', 'C4', 'E4']],
-                bass: ['D2', 'C2', 'A#1', 'A1'],
-                scale: ['D4', 'E4', 'F4', 'G4', 'A4', 'A#4', 'C5', 'D5']
-            },
-            {
-                name: "C Major Jazz/Neo-Soul (ii - V - I - vi)",
-                chords: [['D4', 'F4', 'A4'], ['G3', 'B3', 'D4'], ['C4', 'E4', 'G4'], ['A3', 'C4', 'E4']],
-                bass: ['D2', 'G1', 'C2', 'A1'],
-                scale: ['C4', 'D4', 'E4', 'F4', 'G4', 'A4', 'B4', 'C5']
+            // =========================================================================
+            // 1. FUMINGLY VISUAL PALETTES (Randomized per generation)
+            // =========================================================================
+            const FUME_PALETTES = [
+                { name: "Volcanic Ember", f1: "#ff5a36", f2: "#ff9f2e", f3: "#a12e4b" },
+                { name: "Sulfur Vapor",   f1: "#b8e936", f2: "#ff9d2e", f3: "#4f6d3a" },
+                { name: "Cinder Crimson", f1: "#ff2e63", f2: "#ff7a45", f3: "#6b1f49" },
+                { name: "Toxic Incense",  f1: "#d946ef", f2: "#ff6b6b", f3: "#6d28d9" },
+                { name: "Forged Steam",   f1: "#38bdf8", f2: "#fb923c", f3: "#475569" }
+            ];
+
+            function hexToHsl(hex) {
+                const c = hex.replace("#", "");
+                let r = parseInt(c.slice(0, 2), 16) / 255;
+                let g = parseInt(c.slice(2, 4), 16) / 255;
+                let b = parseInt(c.slice(4, 6), 16) / 255;
+                const max = Math.max(r, g, b), min = Math.min(r, g, b);
+                let h = 0, s = 0, l = (max + min) / 2;
+                if (max !== min) {
+                    const d = max - min;
+                    s = l > 0.5 ? d / (2 - max - min) : d / (max + min);
+                    switch (max) {
+                        case r: h = (g - b) / d + (g < b ? 6 : 0); break;
+                        case g: h = (b - r) / d + 2; break;
+                        case b: h = (r - g) / d + 4; break;
+                    }
+                    h /= 6;
+                }
+                return [h * 360, s * 100, l * 100];
             }
-        ];
 
-        // 3. FUNGSI DISTRIBUSI GEOMETRIK
-        function getGeometricX(p = 0.5) {
-            let count = 1;
-            while (Math.random() > p) {
-                count++;
+            function shiftHexHue(hex, deg) {
+                const [h, s, l] = hexToHsl(hex);
+                return `hsl(${Math.round((h + deg + 360) % 360)}, ${Math.round(s)}%, ${Math.round(l)}%)`;
             }
-            return Math.min(count, 5); 
-        }
 
-        function getRandomItem(arr) {
-            return arr[Math.floor(Math.random() * arr.length)];
-        }
+            let activePalette = { f1: "#ff5a36", f2: "#ff9f2e", f3: "#a12e4b" };
 
-        // Variabel global
-        let loadedInstruments = {};
-        const recorder = new Tone.Recorder();
-        let recordingUrl = null;
-        let loopEventId = null;
+            function applyRandomFumeTheme() {
+                const base = FUME_PALETTES[Math.floor(Math.random() * FUME_PALETTES.length)];
+                const hueShift = (Math.random() - 0.5) * 32;
+                activePalette = {
+                    f1: shiftHexHue(base.f1, hueShift),
+                    f2: shiftHexHue(base.f2, hueShift),
+                    f3: shiftHexHue(base.f3, hueShift)
+                };
+                const root = document.documentElement.style;
+                root.setProperty("--fume-1", activePalette.f1);
+                root.setProperty("--fume-2", activePalette.f2);
+                root.setProperty("--fume-3", activePalette.f3);
+                root.setProperty("--fume-glow", `color-mix(in srgb, ${activePalette.f1} 30%, transparent)`);
+            }
 
-        const limiter = new Tone.Limiter(-2).toDestination();
-        Tone.Destination.connect(recorder);
+            // =========================================================================
+            // 2. INTERNAL SOUND LAYER POOL (Strictly hidden from UI)
+            // =========================================================================
+            const INTERNAL_POOLS = {
+                harmonic: ["piano", "guitar-acoustic", "guitar-electric", "guitar-nylon", "harp", "organ", "harmonium"],
+                melodic:  ["flute", "clarinet", "violin", "saxophone", "trumpet", "french-horn", "trombone", "bassoon", "xylophone"],
+                bass:     ["contrabass", "cello", "bass-electric", "tuba"]
+            };
 
-        const statusText = document.getElementById('statusText');
-        const progressionInfo = document.getElementById('progressionInfo');
-        const instrumentInfo = document.getElementById('instrumentInfo');
-        const startBtn = document.getElementById('startBtn');
-        const stopBtn = document.getElementById('stopBtn');
-        const downloadBtn = document.getElementById('downloadBtn');
+            const ROLE_RANGES = {
+                harmonic: [48, 76],
+                melodic:  [57, 84],
+                bass:     [31, 52]
+            };
 
-        async function generateAndPlay() {
-            startBtn.disabled = true;
-            downloadBtn.disabled = true;
-            instrumentInfo.style.display = 'none';
-            progressionInfo.style.display = 'none';
-            statusText.innerText = "Mengacak progresi & instrumen...";
+            // =========================================================================
+            // 3. GEOMETRIC PROBABILITY & RANDOM HELPERS
+            // =========================================================================
+            // P(X = k) = (1 - p)^(k - 1) * p for k >= 1
+            function sampleGeometric(p = 0.5, maxVal = 10) {
+                const safeP = Math.max(0.08, Math.min(0.95, p));
+                let k = 1;
+                while (Math.random() > safeP && k < maxVal) {
+                    k++;
+                }
+                return k;
+            }
 
-            // PILIH PROGRESI CHORD ACAK DARI POOL
-            const currentProgression = getRandomItem(progressionPool);
+            function clamp(v, min, max) {
+                return Math.max(min, Math.min(max, v));
+            }
 
-            // Hitung X instrumen memakai distribusi geometrik
-            const X = getGeometricX(0.4); 
-            let selectedRoles = [];
-            let instrumentsToLoad = [];
+            function pick(arr) {
+                return arr[Math.floor(Math.random() * arr.length)];
+            }
 
-            if (X >= 1) selectedRoles.push('harmonic');
-            if (X >= 2) selectedRoles.push('melodic');
-            if (X >= 3) selectedRoles.push('rhythmic');
-            if (X >= 4) selectedRoles.push('melodic'); 
-            if (X === 5) selectedRoles.push('harmonic');
+            function shuffle(arr) {
+                const out = [...arr];
+                for (let i = out.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [out[i], out[j]] = [out[j], out[i]];
+                }
+                return out;
+            }
 
-            selectedRoles.forEach(role => {
-                let instName = getRandomItem(categories[role]);
-                instrumentsToLoad.push({ name: instName, role: role });
-            });
+            // =========================================================================
+            // 4. MUSIC THEORY ENGINE
+            // =========================================================================
+            const SHARP_NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+            const FLAT_NAMES  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+            const ROMAN_UPPER = ["I", "bII", "II", "bIII", "III", "IV", "#IV", "V", "bVI", "VI", "bVII", "VII"];
 
-            const uniqueInstruments = [...new Set(instrumentsToLoad.map(i => i.name))];
-            statusText.innerText = `Memuat ${uniqueInstruments.length} sampel instrumen... Mohon tunggu.`;
+            function midiToToneNote(midi) {
+                const c = clamp(Math.round(midi), 24, 96);
+                return `${SHARP_NAMES[c % 12]}${Math.floor(c / 12) - 1}`;
+            }
 
-            // Reset Transport & Memori
-            Tone.Transport.stop();
-            Tone.Transport.cancel(0);
-            Object.values(loadedInstruments).forEach(inst => inst.dispose()); 
-            loadedInstruments = {};
+            function pcName(pc, useFlats) {
+                const p = ((pc % 12) + 12) % 12;
+                return useFlats ? FLAT_NAMES[p] : SHARP_NAMES[p];
+            }
 
-            SampleLibrary.minify = true; 
-            
-            try {
-                loadedInstruments = SampleLibrary.load({
-                    instruments: uniqueInstruments,
-                    baseUrl: "samples/"
+            const SCALES = [
+                // Tier 1: Core Diatonic
+                { name: "Major (Ionian)",       tier: 1, intervals: [0, 2, 4, 5, 7, 9, 11], minor: false },
+                { name: "Natural Minor",        tier: 1, intervals: [0, 2, 3, 5, 7, 8, 10], minor: true },
+                // Tier 2: Common Modes & Pentatonics
+                { name: "Dorian",               tier: 2, intervals: [0, 2, 3, 5, 7, 9, 10], minor: true },
+                { name: "Mixolydian",           tier: 2, intervals: [0, 2, 4, 5, 7, 9, 10], minor: false },
+                { name: "Major Pentatonic",     tier: 2, intervals: [0, 2, 4, 7, 9],        minor: false },
+                { name: "Minor Pentatonic",     tier: 2, intervals: [0, 3, 5, 7, 10],       minor: true },
+                // Tier 3: Expressive & Harmonic/Melodic
+                { name: "Lydian",               tier: 3, intervals: [0, 2, 4, 6, 7, 9, 11], minor: false },
+                { name: "Phrygian",             tier: 3, intervals: [0, 1, 3, 5, 7, 8, 10], minor: true },
+                { name: "Harmonic Minor",       tier: 3, intervals: [0, 2, 3, 5, 7, 8, 11], minor: true },
+                { name: "Melodic Minor",        tier: 3, intervals: [0, 2, 3, 5, 7, 9, 11], minor: true },
+                { name: "Blues",                tier: 3, intervals: [0, 3, 5, 6, 7, 10],    minor: true },
+                // Tier 4: Modal / Exotic 7-note
+                { name: "Locrian",              tier: 4, intervals: [0, 1, 3, 5, 6, 8, 10], minor: true },
+                { name: "Lydian Dominant",      tier: 4, intervals: [0, 2, 4, 6, 7, 9, 10], minor: false },
+                { name: "Phrygian Dominant",    tier: 4, intervals: [0, 1, 4, 5, 7, 8, 10], minor: false },
+                { name: "Double Harmonic",      tier: 4, intervals: [0, 1, 4, 5, 7, 8, 11], minor: false },
+                { name: "Hungarian Minor",      tier: 4, intervals: [0, 2, 3, 6, 7, 8, 11], minor: true },
+                { name: "Dorian #4",            tier: 4, intervals: [0, 2, 3, 6, 7, 9, 10], minor: true },
+                // Tier 5: Symmetrical / Avant-Garde
+                { name: "Whole-Tone",           tier: 5, intervals: [0, 2, 4, 6, 8, 10],    minor: false },
+                { name: "Octatonic (H-W)",      tier: 5, intervals: [0, 1, 3, 4, 6, 7, 9, 10], minor: true },
+                { name: "Octatonic (W-H)",      tier: 5, intervals: [0, 2, 3, 5, 6, 8, 9, 11], minor: true },
+                { name: "Hirajoshi",            tier: 5, intervals: [0, 2, 3, 7, 8],        minor: true },
+                { name: "In Sen",               tier: 5, intervals: [0, 1, 5, 7, 10],       minor: true },
+                { name: "Prometheus",           tier: 5, intervals: [0, 2, 4, 6, 9, 10],    minor: false },
+                { name: "Enigmatic",            tier: 5, intervals: [0, 1, 4, 6, 8, 10, 11], minor: false }
+            ];
+
+            const METERS = [
+                { tier: 1, num: 4, den: 4, steps: 8,  accents: [0, 4],          bpmRange: [76, 128] },
+                { tier: 2, num: 3, den: 4, steps: 6,  accents: [0],             bpmRange: [74, 132] },
+                { tier: 2, num: 6, den: 8, steps: 6,  accents: [0, 3],          bpmRange: [64, 106] },
+                { tier: 3, num: 2, den: 4, steps: 4,  accents: [0],             bpmRange: [88, 144] },
+                { tier: 3, num: 5, den: 4, steps: 10, accents: [0, 6],          bpmRange: [84, 136] },
+                { tier: 3, num: 12, den: 8, steps: 12, accents: [0, 3, 6, 9],   bpmRange: [68, 108] },
+                { tier: 4, num: 7, den: 8, steps: 7,  accents: [0, 3, 5],       bpmRange: [88, 138] },
+                { tier: 4, num: 5, den: 8, steps: 5,  accents: [0, 3],          bpmRange: [90, 140] },
+                { tier: 4, num: 9, den: 8, steps: 9,  accents: [0, 3, 6],       bpmRange: [78, 126] },
+                { tier: 5, num: 7, den: 4, steps: 14, accents: [0, 6, 10],      bpmRange: [96, 148] },
+                { tier: 5, num: 11, den: 8, steps: 11, accents: [0, 4, 7],     bpmRange: [92, 142] },
+                { tier: 5, num: 13, den: 8, steps: 13, accents: [0, 4, 8, 11], bpmRange: [96, 146] }
+            ];
+
+            function describeChordFromIntervals(relIntervals, isExtended) {
+                const has = (x) => relIntervals.includes(x);
+                const isMaj = has(4);
+                const isMin = has(3);
+                const isDim5 = has(6);
+                const isAug5 = has(8) && !has(7);
+                const hasMaj7 = has(11);
+                const hasMin7 = has(10);
+                const hasDim7 = has(9) && isDim5;
+                const hasSus2 = !isMaj && !isMin && has(2) && has(7);
+                const hasSus4 = !isMaj && !isMin && has(5) && has(7);
+
+                let qual = "";
+                let lower = false;
+
+                if (isMin && isDim5) {
+                    lower = true;
+                    qual = hasDim7 ? "dim7" : (hasMin7 ? "m7b5" : "dim");
+                } else if (isMaj && isAug5) {
+                    qual = hasMaj7 ? "maj7#5" : (hasMin7 ? "7#5" : "aug");
+                } else if (isMaj) {
+                    qual = hasMaj7 ? "maj7" : (hasMin7 ? "7" : "");
+                } else if (isMin) {
+                    lower = true;
+                    qual = hasMaj7 ? "m(maj7)" : (hasMin7 ? "m7" : "m");
+                } else if (hasSus2) {
+                    qual = hasMin7 ? "7sus2" : "sus2";
+                } else if (hasSus4) {
+                    qual = hasMin7 ? "7sus4" : "sus4";
+                } else if (has(7)) {
+                    qual = "5";
+                } else {
+                    qual = "q";
+                }
+
+                if (isExtended && (has(2) || has(9)) && !hasSus2) {
+                    if (qual === "7") qual = "9";
+                    else if (qual === "maj7") qual = "maj9";
+                    else if (qual === "m7") qual = "m9";
+                    else if (qual === "") qual = "add9";
+                    else if (qual === "m") qual = "m(add9)";
+                }
+                if (isExtended && has(5) && (qual === "9" || qual === "m9" || qual === "maj9")) {
+                    qual = qual.replace("9", "11");
+                }
+
+                return { qual, lower };
+            }
+
+            function romanLabel(rootPc, keyPc, qual, lower) {
+                const offset = (rootPc - keyPc + 12) % 12;
+                let base = ROMAN_UPPER[offset];
+                if (lower) base = base.toLowerCase();
+                let suffix = qual;
+                if (lower && suffix.startsWith("m") && !suffix.startsWith("maj")) {
+                    suffix = suffix.slice(1);
+                }
+                if (suffix === "dim") suffix = "°";
+                else if (suffix === "dim7") suffix = "°7";
+                else if (suffix === "m7b5" || suffix === "7b5") suffix = "ø7";
+                else if (suffix === "aug") suffix = "+";
+                return base + suffix;
+            }
+
+            function voiceChord(rawMidis, prevCenter, allowInversion, openVoicing) {
+                let notes = [...new Set(rawMidis)].sort((a, b) => a - b);
+                if (notes.length === 0) return [60, 64, 67];
+
+                // Apply inversion or drop-2 open voicing
+                if (allowInversion && notes.length >= 3 && Math.random() < 0.45) {
+                    const inv = Math.random() < 0.5 ? 1 : Math.min(2, notes.length - 1);
+                    for (let i = 0; i < inv; i++) {
+                        notes.push(notes.shift() + 12);
+                    }
+                    notes.sort((a, b) => a - b);
+                }
+                if (openVoicing && notes.length >= 4 && Math.random() < 0.55) {
+                    const dropIdx = notes.length - 2;
+                    notes[dropIdx] -= 12;
+                    notes.sort((a, b) => a - b);
+                }
+
+                // Shift whole voicing nearest to previous centroid for smooth voice leading
+                if (typeof prevCenter === "number") {
+                    const avg = notes.reduce((s, n) => s + n, 0) / notes.length;
+                    const diff = prevCenter - avg;
+                    const shift = Math.round(diff / 12) * 12;
+                    notes = notes.map(n => n + shift);
+                }
+
+                // Clamp strictly into comfortable harmonic register
+                return notes.map(n => {
+                    while (n < 48) n += 12;
+                    while (n > 77) n -= 12;
+                    return n;
+                }).sort((a, b) => a - b);
+            }
+
+            function buildScaleChord(scaleObj, keyPc, degree, harmTier, allowExtension) {
+                const ivs = scaleObj.intervals;
+                const len = ivs.length;
+                const baseMidi = 60 + keyPc;
+
+                const pickDeg = (stepOffset) => {
+                    const total = degree + stepOffset;
+                    const oct = Math.floor(total / len);
+                    const idx = ((total % len) + len) % len;
+                    return baseMidi + ivs[idx] + oct * 12;
+                };
+
+                let midis;
+                if (len === 7) {
+                    midis = [pickDeg(0), pickDeg(2), pickDeg(4)];
+                    if (harmTier >= 3 || (harmTier === 2 && Math.random() < 0.35)) {
+                        midis.push(pickDeg(6));
+                    }
+                    if (allowExtension && harmTier >= 4 && Math.random() < 0.55) {
+                        midis.push(pickDeg(8));
+                    }
+                    if (allowExtension && harmTier >= 5 && Math.random() < 0.32) {
+                        midis.push(pickDeg(10));
+                    }
+                } else {
+                    // Non-heptatonic scales: stack tertian-like/quartal steps inside the scale
+                    const stride = harmTier >= 4 && Math.random() < 0.5 ? 1 : 2;
+                    midis = [pickDeg(0), pickDeg(stride), pickDeg(stride * 2)];
+                    if (harmTier >= 3) midis.push(pickDeg(stride * 3));
+                }
+
+                // Optional sus substitution at Tier 2+
+                const rootMidi = midis[0];
+                if (len === 7 && harmTier >= 2 && harmTier <= 3 && Math.random() < 0.18) {
+                    const susTarget = pickDeg(Math.random() < 0.5 ? 1 : 3);
+                    midis[1] = susTarget;
+                }
+
+                const rootPc = ((rootMidi % 12) + 12) % 12;
+                const rel = [...new Set(midis.map(m => ((m - rootPc) % 12 + 12) % 12))];
+                const info = describeChordFromIntervals(rel, allowExtension && harmTier >= 4);
+                return { rootPc, midis, qual: info.qual, lower: info.lower, tag: "diatonic" };
+            }
+
+            function buildAlteredChord(rootPc, type, useFlats, keyPc, tag) {
+                const base = 60 + rootPc;
+                let offsets = [0, 4, 7, 10];
+                let qual = "7";
+                let lower = false;
+                if (type === "dom7") { offsets = [0, 4, 7, 10]; qual = "7"; }
+                else if (type === "alt7") { offsets = [0, 4, 8, 10, 3]; qual = "7#9"; }
+                else if (type === "maj7") { offsets = [0, 4, 7, 11]; qual = "maj7"; }
+                else if (type === "min7") { offsets = [0, 3, 7, 10]; qual = "m7"; lower = true; }
+                else if (type === "triadMaj") { offsets = [0, 4, 7]; qual = ""; }
+                else if (type === "triadMin") { offsets = [0, 3, 7]; qual = "m"; lower = true; }
+                return {
+                    rootPc,
+                    midis: offsets.map(o => base + o),
+                    qual,
+                    lower,
+                    tag
+                };
+            }
+
+            function generateProgression(scaleObj, keyPc, harmTier, progLen, useFlats) {
+                const len = scaleObj.intervals.length;
+                const templates7 = {
+                    2: [[0, 4], [0, 3], [0, 5], [0, 6]],
+                    3: [[0, 3, 4], [0, 5, 4], [1, 4, 0], [0, 6, 5]],
+                    4: [[0, 4, 5, 3], [0, 5, 3, 4], [5, 3, 0, 4], [1, 4, 0, 5], [0, 6, 5, 4], [0, 3, 5, 4], [0, 2, 3, 4]],
+                    5: [[0, 4, 5, 2, 3], [0, 3, 1, 4, 0], [0, 6, 5, 3, 4]],
+                    6: [[0, 4, 5, 2, 3, 4], [0, 5, 3, 1, 4, 0], [0, 3, 6, 2, 5, 4]],
+                    7: [[0, 2, 5, 3, 1, 4, 0], [0, 6, 5, 4, 3, 1, 4]],
+                    8: [[0, 4, 5, 2, 3, 0, 1, 4], [0, 3, 6, 2, 5, 1, 4, 0]]
+                };
+
+                let degrees = [];
+                if (len === 7 && harmTier <= 2 && templates7[progLen]) {
+                    degrees = [...pick(templates7[progLen])];
+                } else {
+                    // Functional / weighted stochastic walk
+                    degrees.push(0);
+                    const nextMap7 = {
+                        0: [3, 4, 5, 1, 2, 6],
+                        1: [4, 6, 3],
+                        2: [5, 3, 1],
+                        3: [4, 0, 1, 6, 5],
+                        4: [0, 5, 3],
+                        5: [3, 1, 4, 2],
+                        6: [0, 2, 5, 4]
+                    };
+                    for (let i = 1; i < progLen; i++) {
+                        const prev = degrees[i - 1];
+                        if (len === 7 && Math.random() < 0.72) {
+                            degrees.push(pick(nextMap7[prev] || [0, 3, 4, 5]));
+                        } else {
+                            let d = Math.floor(Math.random() * len);
+                            if (d === prev) d = (d + pick([1, 2, 3])) % len;
+                            degrees.push(d);
+                        }
+                    }
+                }
+
+                // Choose cadence
+                const cadencePool = len === 7
+                    ? ["Authentic", "Plagal", "Deceptive", "Half", "Modal Drift"]
+                    : ["Modal Float", "Pedal Return", "Tension Lift"];
+                if (harmTier >= 4 && scaleObj.minor) cadencePool.push("Picardy Third");
+                if (harmTier >= 3 && scaleObj.minor) cadencePool.push("Phrygian");
+                const cadence = pick(cadencePool);
+
+                if (len === 7 && progLen >= 2) {
+                    if (cadence === "Authentic") { degrees[progLen - 2] = 4; degrees[progLen - 1] = 0; }
+                    else if (cadence === "Plagal") { degrees[progLen - 2] = 3; degrees[progLen - 1] = 0; }
+                    else if (cadence === "Deceptive") { degrees[progLen - 2] = 4; degrees[progLen - 1] = 5; }
+                    else if (cadence === "Half") { degrees[progLen - 1] = 4; }
+                }
+
+                const techniques = new Set();
+                let rawChords = degrees.map((deg, idx) => {
+                    let chord = buildScaleChord(scaleObj, keyPc, deg, harmTier, harmTier >= 4);
+
+                    // Picardy Third on final tonic in minor
+                    if (cadence === "Picardy Third" && idx === degrees.length - 1 && deg === 0) {
+                        chord = buildAlteredChord(keyPc, "maj7", useFlats, keyPc, "picardy");
+                        techniques.add("Picardy 3rd");
+                    }
+
+                    // Modal Interchange / Borrowed chords
+                    if (len === 7 && harmTier >= 3 && idx > 0 && idx < degrees.length - 1 && Math.random() < 0.22) {
+                        if (!scaleObj.minor) {
+                            const opt = pick([
+                                { pc: (keyPc + 8) % 12, type: "maj7", lbl: "Borrowed bVI" },
+                                { pc: (keyPc + 10) % 12, type: "triadMaj", lbl: "Borrowed bVII" },
+                                { pc: (keyPc + 5) % 12, type: "min7", lbl: "Borrowed iv" }
+                            ]);
+                            chord = buildAlteredChord(opt.pc, opt.type, useFlats, keyPc, "borrowed");
+                            techniques.add(opt.lbl);
+                        } else if (Math.random() < 0.5) {
+                            chord = buildAlteredChord((keyPc + 1) % 12, "maj7", useFlats, keyPc, "neapolitan");
+                            techniques.add("Neapolitan bII");
+                        }
+                    }
+
+                    return chord;
                 });
-                await Tone.loaded(); 
-            } catch (error) {
-                statusText.innerText = "Gagal memuat sampel. Pastikan folder 'samples' tersedia.";
-                startBtn.disabled = false;
-                console.error(error);
-                return;
-            }
 
-            // Tambahkan Efek Reverb Studio
-            const reverb = new Tone.Reverb({ decay: 3.0, preDelay: 0.1, wet: 0.35 }).connect(limiter);
-            await reverb.generate(); 
+                // Secondary Dominants & Tritone Substitutions
+                for (let i = 0; i < rawChords.length - 1; i++) {
+                    const nextRoot = rawChords[i + 1].rootPc;
+                    if (harmTier >= 4 && Math.random() < 0.24 && rawChords[i].tag === "diatonic") {
+                        const secDomRoot = (nextRoot + 7) % 12;
+                        if (Math.random() < 0.42) {
+                            const triSubRoot = (nextRoot + 1) % 12; // bII7 -> I
+                            rawChords[i] = buildAlteredChord(triSubRoot, "dom7", useFlats, keyPc, "tritone-sub");
+                            techniques.add("Tritone Sub");
+                        } else {
+                            const type = harmTier >= 5 && Math.random() < 0.4 ? "alt7" : "dom7";
+                            rawChords[i] = buildAlteredChord(secDomRoot, type, useFlats, keyPc, "sec-dom");
+                            techniques.add("Sec. Dominant");
+                        }
+                    }
+                }
 
-            if (uniqueInstruments.length === 1) {
-                loadedInstruments.connect(reverb);
-                loadedInstruments.connect(limiter);
-            } else {
-                Object.values(loadedInstruments).forEach(inst => {
-                    inst.connect(reverb);
-                    inst.connect(limiter);
+                // Voice leading pass
+                let prevCenter = 61;
+                const finalized = rawChords.map((c) => {
+                    const voiced = voiceChord(c.midis, prevCenter, harmTier >= 2, harmTier >= 3);
+                    prevCenter = voiced.reduce((s, n) => s + n, 0) / voiced.length;
+
+                    let bassMidi = 36 + c.rootPc;
+                    if (bassMidi > 45) bassMidi -= 12;
+                    if (bassMidi < 31) bassMidi += 12;
+
+                    const sym = `${pcName(c.rootPc, useFlats)}${c.qual}`;
+                    const rom = c.tag === "sec-dom"
+                        ? `V7/${ROMAN_UPPER[(c.rootPc - 7 - keyPc + 24) % 12]}`
+                        : c.tag === "tritone-sub"
+                            ? "subV7"
+                            : romanLabel(c.rootPc, keyPc, c.qual, c.lower);
+
+                    return {
+                        symbol: sym,
+                        roman: rom,
+                        rootPc: c.rootPc,
+                        midis: voiced,
+                        bassMidi,
+                        tag: c.tag
+                    };
                 });
+
+                if (harmTier >= 2) techniques.add("Voice Leading");
+                if (techniques.size === 0) techniques.add("Root Diatonic");
+
+                return { chords: finalized, cadence, techniques: [...techniques] };
             }
 
-            // Mulai memutar & merekam audio
-            await Tone.start(); 
-            recorder.start();
+            // Build geometrically biased motif (stepwise most common, rare leaps)
+            function buildMotif(scaleLen, motifLen, rhyTier) {
+                const motif = [];
+                let curDeg = Math.floor(Math.random() * scaleLen);
+                for (let i = 0; i < motifLen; i++) {
+                    const stepSize = sampleGeometric(0.58, 5) - 1; // 0,1,2,3,4
+                    const dir = Math.random() < 0.5 ? 1 : -1;
+                    curDeg += dir * stepSize;
+                    const isRest = i > 0 && Math.random() < (rhyTier >= 3 ? 0.28 : 0.16);
+                    const durSteps = sampleGeometric(0.58, 4); // 1=8n, 2=4n, 3=4n., 4=2n
+                    motif.push({ deg: curDeg, rest: isRest, durSteps });
+                }
+                return motif;
+            }
 
-            statusText.innerText = "Sedang Memutar & Merekam...";
-            
-            // Tampilkan Progresi yang terpilih acak
-            progressionInfo.style.display = 'block';
-            progressionInfo.innerHTML = `<span class="progression-badge">🎵 Progresi: ${currentProgression.name}</span>`;
+            function transformMotif(motif, scaleLen, mode) {
+                if (mode === "Prime") return motif.map(n => ({ ...n }));
+                if (mode === "Retrograde") return [...motif].reverse().map(n => ({ ...n }));
+                if (mode === "Inversion") {
+                    const anchor = motif[0].deg;
+                    return motif.map(n => ({ ...n, deg: anchor - (n.deg - anchor) }));
+                }
+                if (mode === "Transposed") {
+                    const shift = pick([-2, -1, 1, 2, 3, 4]);
+                    return motif.map(n => ({ ...n, deg: n.deg + shift }));
+                }
+                if (mode === "Augmented") {
+                    return motif.map(n => ({ ...n, durSteps: Math.min(4, n.durSteps + 1) }));
+                }
+                // Mutated
+                return motif.map(n => ({
+                    ...n,
+                    deg: Math.random() < 0.35 ? n.deg + pick([-1, 1, 2]) : n.deg,
+                    rest: Math.random() < 0.12 ? !n.rest : n.rest
+                }));
+            }
 
-            // Tampilkan Instrumen yang terpilih acak
-            instrumentInfo.style.display = 'block';
-            instrumentInfo.innerHTML = `
-                <div class="info-pill">Harmonis: ${instrumentsToLoad.filter(i=>i.role==='harmonic').map(i=>i.name).join(', ') || '-'}</div>
-                <div class="info-pill">Melodis: ${instrumentsToLoad.filter(i=>i.role==='melodic').map(i=>i.name).join(', ') || '-'}</div>
-                <div class="info-pill">Ritmis: ${instrumentsToLoad.filter(i=>i.role==='rhythmic').map(i=>i.name).join(', ') || '-'}</div>
-            `;
+            // Generate complete geometrically governed composition blueprint
+            function generateBlueprint() {
+                // META-ENTROPY: L ~ Geom(0.5) drives probability parameters of all other musical dimensions
+                const entropyLevel = sampleGeometric(0.5, 6);
+                const subP = clamp(0.74 - 0.085 * (entropyLevel - 1), 0.26, 0.78);
 
-            let step = 0;
+                const scaleTier = Math.min(5, sampleGeometric(subP, 5));
+                const harmTier  = Math.min(5, sampleGeometric(subP, 5));
+                const meterTier = Math.min(5, sampleGeometric(subP, 5));
+                const rhyTier   = Math.min(5, sampleGeometric(subP, 5));
+                const fxTier    = Math.min(5, sampleGeometric(subP, 5));
+                const modCount  = Math.min(3, sampleGeometric(clamp(subP + 0.08, 0.35, 0.85), 4) - 1);
+                const tempoJump = sampleGeometric(clamp(subP + 0.06, 0.35, 0.82), 4) - 1; // 0..3 outward from Moderato
 
-            loopEventId = Tone.Transport.scheduleRepeat((time) => {
-                let measureIndex = Math.floor(step / 8) % 4; 
-                let beatIndex = step % 8;
+                // Scale & Key
+                const eligibleScales = SCALES.filter(s => s.tier <= scaleTier);
+                const exactScales = SCALES.filter(s => s.tier === scaleTier);
+                const scaleObj = exactScales.length && Math.random() < 0.7 ? pick(exactScales) : pick(eligibleScales);
+                const keyPc = Math.floor(Math.random() * 12);
+                const useFlats = [5, 10, 3, 8, 1].includes(keyPc) || (scaleObj.minor && [0, 2, 7, 5, 10, 3].includes(keyPc));
 
-                let currentChord = currentProgression.chords[measureIndex];
-                let currentBass = currentProgression.bass[measureIndex];
-                let currentScale = currentProgression.scale;
+                // Meter & Tempo
+                const eligibleMeters = METERS.filter(m => m.tier <= meterTier);
+                const exactMeters = METERS.filter(m => m.tier === meterTier);
+                const meter = exactMeters.length && Math.random() < 0.72 ? pick(exactMeters) : pick(eligibleMeters);
 
-                // --- HARMONIS (Chord) ---
-                if (beatIndex === 0) { 
-                    let harmonics = instrumentsToLoad.filter(i => i.role === 'harmonic');
-                    harmonics.forEach(h => {
-                        let inst = uniqueInstruments.length === 1 ? loadedInstruments : loadedInstruments[h.name];
-                        inst.triggerAttackRelease(currentChord, "1n", time, 0.55); 
+                const midBpm = (meter.bpmRange[0] + meter.bpmRange[1]) / 2;
+                const spread = (meter.bpmRange[1] - meter.bpmRange[0]) * 0.45 * (0.4 + tempoJump * 0.26);
+                const bpm = Math.round(clamp(midBpm + (Math.random() < 0.5 ? -1 : 1) * spread * (0.5 + Math.random() * 0.5), 58, 178));
+
+                const swingChance = entropyLevel >= 2 ? 0.5 : 0.18;
+                const swing = Math.random() < swingChance ? Number((0.08 + Math.random() * 0.24).toFixed(2)) : 0;
+                const hasRubato = entropyLevel >= 4 && Math.random() < 0.55;
+
+                // Progression Length weighted geometrically around 4 chords
+                const progRaw = sampleGeometric(0.5, 6);
+                const progLengths = [4, 4, 3, 5, 6, 8];
+                const progLen = progLengths[Math.min(progRaw - 1, progLengths.length - 1)];
+                const prog = generateProgression(scaleObj, keyPc, harmTier, progLen, useFlats);
+
+                // Modulation targets
+                const modIntervals = [];
+                const modOptions = [
+                    { semi: 7, name: "+P5 (Dom)" },
+                    { semi: 5, name: "+P4 (Sub)" },
+                    { semi: 3, name: "+m3 (Rel)" },
+                    { semi: 2, name: "+M2 (Lift)" },
+                    { semi: 4, name: "+M3 (Med)" },
+                    { semi: 1, name: "+m2 (Half)" },
+                    { semi: 6, name: "+TT (Tri)" }
+                ];
+                for (let i = 0; i < modCount; i++) {
+                    modIntervals.push(pick(modOptions.slice(0, Math.min(modOptions.length, 2 + entropyLevel))));
+                }
+
+                // Texture, Bass, Polyrhythm
+                const harmStyles = ["Sustained Pad", "Half-Pulse", "Arp Up", "Arp Down", "Ping-Pong Arp", "Alberti", "Syncopated Stab"];
+                const bassStyles = ["Pedal Tone", "Root Pulse", "Root–Fifth", "Octave Bounce", "Syncopated Groove", "Walking"];
+                const harmStyle = pick(harmStyles.slice(0, Math.min(harmStyles.length, 2 + rhyTier)));
+                const bassStyle = pick(bassStyles.slice(0, Math.min(bassStyles.length, 2 + rhyTier)));
+                const polyPulses = rhyTier >= 3 ? pick([3, 5, 7]) : 0;
+
+                // Motif & Section Form
+                const motifLen = clamp(sampleGeometric(0.45, 7) + 2, 3, 9);
+                const baseMotif = buildMotif(scaleObj.intervals.length, motifLen, rhyTier);
+                const transformPool = ["Prime", "Transposed", "Inversion", "Retrograde", "Augmented", "Mutated"];
+
+                const formTemplates = [
+                    ["Intro", "Verse", "Chorus", "Outro"],
+                    ["Intro", "A", "B", "A'", "Climax", "Outro"],
+                    ["A", "A'", "Bridge", "Breakdown", "Climax"],
+                    ["Intro", "Theme", "Lift", "Bridge", "Theme II", "Outro"]
+                ];
+                const sectionNames = pick(formTemplates);
+                const sections = sectionNames.map((name, i) => {
+                    const isPeak = name === "Chorus" || name === "Climax" || name === "Lift";
+                    const isSoft = name === "Intro" || name === "Outro" || name === "Breakdown";
+                    const modObj = (i > 0 && modIntervals.length > 0 && (name === "Bridge" || name === "Climax" || i === sectionNames.length - 2))
+                        ? modIntervals[i % modIntervals.length]
+                        : null;
+                    return {
+                        name,
+                        energy: isPeak ? 1.0 : isSoft ? 0.58 : 0.82,
+                        octShift: isPeak ? 12 : 0,
+                        transform: i === 0 ? "Prime" : pick(transformPool.slice(0, Math.min(transformPool.length, 2 + entropyLevel))),
+                        keyOffset: modObj ? modObj.semi : 0,
+                        modName: modObj ? modObj.name : "Home Key"
+                    };
+                });
+
+                // Effects chain count sampled geometrically
+                const fxCatalog = ["Reverb", "PingPongDelay", "Chorus", "LowPass", "AutoPanner", "Phaser", "Tremolo", "Saturation", "StereoWidener"];
+                const selectedFx = [];
+                if (fxTier >= 1) selectedFx.push("Reverb");
+                const extras = shuffle(fxCatalog.slice(1));
+                for (let i = 0; i < Math.min(fxTier, 5); i++) {
+                    if (extras[i]) selectedFx.push(extras[i]);
+                }
+
+                // Internal hidden layer count via Geom(p)
+                const hiddenLayerCount = clamp(sampleGeometric(clamp(subP, 0.32, 0.65), 6), 2, 6);
+
+                const entropyNames = ["Tonal", "Colored", "Extended", "Modal-Jazz", "Avant-Garde", "Fuming Chaos"];
+                const tempoLabel = bpm < 72 ? "Adagio" : bpm < 96 ? "Andante" : bpm < 118 ? "Moderato" : bpm < 142 ? "Allegro" : "Vivace";
+
+                return {
+                    entropyLevel,
+                    entropyName: entropyNames[Math.min(entropyLevel - 1, entropyNames.length - 1)],
+                    subP: Number(subP.toFixed(2)),
+                    scaleTier,
+                    harmTier,
+                    meterTier,
+                    rhyTier,
+                    fxTier,
+                    keyPc,
+                    useFlats,
+                    keyName: pcName(keyPc, useFlats),
+                    scaleObj,
+                    meter,
+                    bpm,
+                    tempoLabel,
+                    swing,
+                    hasRubato,
+                    prog,
+                    modIntervals,
+                    harmStyle,
+                    bassStyle,
+                    polyPulses,
+                    motifLen,
+                    baseMotif,
+                    sections,
+                    selectedFx,
+                    hiddenLayerCount
+                };
+            }
+
+            // =========================================================================
+            // 5. PERSISTENT AUDIO ENGINE & SAFE NORMALIZATION
+            // =========================================================================
+            const masterGain = new Tone.Gain(0.85);
+            const masterEq = new Tone.EQ3({ low: 1.0, mid: 0, high: 0.5 });
+            const masterComp = new Tone.Compressor({ threshold: -18, ratio: 3.2, attack: 0.025, release: 0.28 });
+            const masterLimiter = new Tone.Limiter(-1.5);
+            const fftAnalyser = new Tone.Analyser("fft", 64);
+            const waveAnalyser = new Tone.Analyser("waveform", 128);
+            const recorder = new Tone.Recorder();
+
+            masterGain.chain(masterEq, masterComp, masterLimiter);
+            masterLimiter.toDestination();
+            masterLimiter.connect(fftAnalyser);
+            masterLimiter.connect(waveAnalyser);
+            masterLimiter.connect(recorder);
+
+            let activeLayers = [];      // [{ node, role, panner, gain, isSampler }]
+            let activeFxNodes = [];     // disposable per-run FX nodes
+            let loopEventId = null;
+            let recordingUrl = null;
+            let currentBlobType = "audio/webm";
+            let isPlaying = false;
+            let isStopping = false;
+            let isMuted = false;
+            let runId = 0;
+            let currentBlueprint = null;
+            let midiEvents = [];        // { tick, durTicks, midi, vel, ch }
+            let totalMidiTicks = 0;
+            let playStartTimeMs = 0;
+            let elapsedInterval = null;
+            let liveEnergyBoost = 0;
+
+            function cleanupRunNodes() {
+                activeLayers.forEach(layer => {
+                    try { if (layer.node && typeof layer.node.releaseAll === "function") layer.node.releaseAll(); } catch (_) {}
+                    try { if (layer.node && typeof layer.node.disconnect === "function") layer.node.disconnect(); } catch (_) {}
+                    try { if (layer.node && typeof layer.node.dispose === "function") layer.node.dispose(); } catch (_) {}
+                    try { if (layer.panner) layer.panner.dispose(); } catch (_) {}
+                    try { if (layer.gain) layer.gain.dispose(); } catch (_) {}
+                });
+                activeLayers = [];
+
+                activeFxNodes.forEach(n => {
+                    try { if (n && typeof n.disconnect === "function") n.disconnect(); } catch (_) {}
+                    try { if (n && typeof n.dispose === "function") n.dispose(); } catch (_) {}
+                });
+                activeFxNodes = [];
+            }
+
+            // CRITICAL FIX: handles BOTH { name: Sampler } dict AND single Tone.Sampler return shapes
+            function normalizeSampleLibraryResult(loaded, requestedNames) {
+                const map = {};
+                if (!loaded) return map;
+
+                if (typeof loaded.connect === "function" && typeof loaded.triggerAttackRelease === "function") {
+                    const key = requestedNames[0] || "primary";
+                    map[key] = loaded;
+                    return map;
+                }
+
+                if (typeof loaded === "object") {
+                    Object.keys(loaded).forEach(key => {
+                        const inst = loaded[key];
+                        if (inst && typeof inst.connect === "function" && typeof inst.triggerAttackRelease === "function") {
+                            map[key] = inst;
+                        }
                     });
                 }
+                return map;
+            }
 
-                // --- RITMIS (Bass) ---
-                if (beatIndex % 2 === 0 || beatIndex === 3 || beatIndex === 7) { 
-                    if (Math.random() > 0.25) { 
-                        let rhythmics = instrumentsToLoad.filter(i => i.role === 'rhythmic');
-                        rhythmics.forEach(r => {
-                            let inst = uniqueInstruments.length === 1 ? loadedInstruments : loadedInstruments[r.name];
-                            inst.triggerAttackRelease(currentBass, "8n", time, 0.75);
+            function createFallbackSynth(role) {
+                if (role === "harmonic") {
+                    const s = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: pick(["triangle", "sine", "fatsawtooth"]) },
+                        envelope: { attack: 0.08, decay: 0.4, sustain: 0.55, release: 1.4 }
+                    });
+                    s.maxPolyphony = 8;
+                    s.volume.value = -9;
+                    return s;
+                }
+                if (role === "bass") {
+                    const s = new Tone.PolySynth(Tone.Synth, {
+                        oscillator: { type: pick(["triangle", "square"]) },
+                        envelope: { attack: 0.02, decay: 0.25, sustain: 0.45, release: 0.5 }
+                    });
+                    s.maxPolyphony = 4;
+                    s.volume.value = -7;
+                    return s;
+                }
+                const s = new Tone.PolySynth(Tone.FMSynth, {
+                    harmonicity: pick([1.5, 2, 3]),
+                    modulationIndex: pick([2, 4, 6]),
+                    oscillator: { type: "sine" },
+                    envelope: { attack: 0.025, decay: 0.22, sustain: 0.28, release: 0.7 }
+                });
+                s.maxPolyphony = 6;
+                s.volume.value = -8;
+                return s;
+            }
+
+            async function loadHiddenLayers(blueprint) {
+                const count = blueprint.hiddenLayerCount;
+                const roles = [];
+                if (count >= 1) roles.push("harmonic");
+                if (count >= 2) roles.push("bass");
+                if (count >= 3) roles.push("melodic");
+                if (count >= 4) roles.push("melodic");
+                if (count >= 5) roles.push("harmonic");
+                if (count >= 6) roles.push("melodic");
+
+                const specs = roles.map((role, idx) => ({
+                    name: pick(INTERNAL_POOLS[role]),
+                    role,
+                    idx
+                }));
+                const uniqueNames = [...new Set(specs.map(s => s.name))];
+
+                let samplerMap = {};
+                let usedFallback = false;
+
+                if (typeof SampleLibrary !== "undefined" && typeof SampleLibrary.load === "function") {
+                    try {
+                        SampleLibrary.minify = true;
+                        const loadedRaw = SampleLibrary.load({
+                            instruments: uniqueNames,
+                            baseUrl: "samples/"
                         });
+                        samplerMap = normalizeSampleLibraryResult(loadedRaw, uniqueNames);
+                        if (Object.keys(samplerMap).length === 0) {
+                            throw new Error("Empty sample map");
+                        }
+                        await Promise.race([
+                            Tone.loaded(),
+                            new Promise((_, reject) => setTimeout(() => reject(new Error("Sample timeout")), 10000))
+                        ]);
+                    } catch (err) {
+                        console.warn("Switching to internal synth engine:", err && err.message ? err.message : err);
+                        Object.values(samplerMap).forEach(s => {
+                            try { s.dispose(); } catch (_) {}
+                        });
+                        samplerMap = {};
+                        usedFallback = true;
                     }
+                } else {
+                    usedFallback = true;
                 }
 
-                // --- MELODIS ---
-                let melodics = instrumentsToLoad.filter(i => i.role === 'melodic');
-                melodics.forEach(m => {
-                    if (Math.random() > 0.65) {
-                        let inst = uniqueInstruments.length === 1 ? loadedInstruments : loadedInstruments[m.name];
-                        let randomMelodyNote = getRandomItem(currentScale);
-                        inst.triggerAttackRelease(randomMelodyNote, "8n", time, 0.45);
+                // Assign unique nodes per role so pan/gain & disposal stay clean
+                const usedSamplerNames = new Set();
+                const layers = specs.map((spec, i) => {
+                    let node = null;
+                    let isSampler = false;
+
+                    if (!usedFallback && samplerMap[spec.name] && !usedSamplerNames.has(spec.name)) {
+                        node = samplerMap[spec.name];
+                        usedSamplerNames.add(spec.name);
+                        isSampler = true;
+                    } else {
+                        node = createFallbackSynth(spec.role);
+                    }
+
+                    const panVal = spec.role === "bass" ? 0 : ((i % 2 === 0 ? -1 : 1) * (0.2 + Math.random() * 0.35));
+                    const panner = new Tone.Panner(panVal);
+                    const gainVal = spec.role === "harmonic" ? 0.55 : spec.role === "bass" ? 0.68 : 0.46;
+                    const gain = new Tone.Gain(gainVal);
+                    node.chain(gain, panner);
+
+                    return { node, role: spec.role, panner, gain, isSampler, ch: i % 8 };
+                });
+
+                // Dispose any unused sampler references
+                Object.keys(samplerMap).forEach(name => {
+                    if (!usedSamplerNames.has(name)) {
+                        try { samplerMap[name].dispose(); } catch (_) {}
                     }
                 });
 
-                step++;
-            }, "8n");
-
-            Tone.Transport.bpm.value = 95; 
-            Tone.Transport.start();
-
-            stopBtn.disabled = false;
-        }
-
-        async function stopAndDownload() {
-            stopBtn.disabled = true;
-            statusText.innerText = "Menghentikan musik & memproses audio...";
-
-            Tone.Transport.stop();
-            if (loopEventId !== null) {
-                Tone.Transport.clear(loopEventId);
+                return layers;
             }
 
-            setTimeout(async () => {
-                const recording = await recorder.stop();
-                recordingUrl = URL.createObjectURL(recording);
-                
-                statusText.innerText = "Musik dihentikan. File audio siap didownload!";
-                startBtn.disabled = false;
-                downloadBtn.disabled = false;
-            }, 600); 
-        }
+            async function buildFxChain(blueprint) {
+                const fxInput = new Tone.Gain(1);
+                const nodes = [fxInput];
+                const chainNodes = [];
 
-        function downloadAudio() {
-            if (!recordingUrl) return;
-            const anchor = document.createElement("a");
-            anchor.download = "GenerativeMusic_Rezqbt_RandomProg.webm"; 
-            anchor.href = recordingUrl;
-            anchor.click();
-        }
+                for (const fxName of blueprint.selectedFx) {
+                    if (fxName === "LowPass") {
+                        const cutoff = Math.round(1100 + Math.random() * 3800);
+                        chainNodes.push(new Tone.Filter({ frequency: cutoff, type: "lowpass", Q: 1.0 + Math.random() * 2.2 }));
+                    } else if (fxName === "Saturation") {
+                        chainNodes.push(new Tone.Distortion({ distortion: 0.14 + Math.random() * 0.22, wet: 0.18 + Math.random() * 0.2 }));
+                    } else if (fxName === "Chorus") {
+                        const ch = new Tone.Chorus({ frequency: 0.6 + Math.random() * 1.6, delayTime: 2.5 + Math.random() * 2, depth: 0.4 + Math.random() * 0.35, wet: 0.28 + Math.random() * 0.2 });
+                        ch.start();
+                        chainNodes.push(ch);
+                    } else if (fxName === "Phaser") {
+                        chainNodes.push(new Tone.Phaser({ frequency: 0.25 + Math.random() * 0.8, octaves: 2 + Math.random() * 2, baseFrequency: 350, wet: 0.22 + Math.random() * 0.2 }));
+                    } else if (fxName === "Tremolo") {
+                        const tr = new Tone.Tremolo({ frequency: 1.5 + Math.random() * 3.5, depth: 0.25 + Math.random() * 0.3, wet: 0.35 });
+                        tr.start();
+                        chainNodes.push(tr);
+                    } else if (fxName === "AutoPanner") {
+                        const ap = new Tone.AutoPanner({ frequency: 0.2 + Math.random() * 0.5, depth: 0.45, wet: 0.4 });
+                        ap.start();
+                        chainNodes.push(ap);
+                    } else if (fxName === "PingPongDelay") {
+                        chainNodes.push(new Tone.PingPongDelay({
+                            delayTime: pick(["8n", "8n.", "4n"]),
+                            feedback: 0.22 + Math.random() * 0.26,
+                            wet: 0.18 + Math.random() * 0.22
+                        }));
+                    } else if (fxName === "StereoWidener") {
+                        chainNodes.push(new Tone.StereoWidener(0.55 + Math.random() * 0.25));
+                    } else if (fxName === "Reverb") {
+                        const rev = new Tone.Reverb({
+                            decay: 1.8 + Math.random() * 3.4,
+                            preDelay: 0.04 + Math.random() * 0.1,
+                            wet: 0.26 + Math.random() * 0.26
+                        });
+                        await rev.generate();
+                        chainNodes.push(rev);
+                    }
+                }
 
-        startBtn.addEventListener('click', generateAndPlay);
-        stopBtn.addEventListener('click', stopAndDownload);
-        downloadBtn.addEventListener('click', downloadAudio);
+                let prev = fxInput;
+                chainNodes.forEach(n => {
+                    prev.connect(n);
+                    prev = n;
+                    nodes.push(n);
+                });
+                prev.connect(masterGain);
+
+                return { fxInput, nodes };
+            }
+
+            // =========================================================================
+            // 6. DOM REFS & UI HELPERS
+            // =========================================================================
+            const el = {
+                generateBtn: document.getElementById("generateBtn"),
+                stopBtn: document.getElementById("stopBtn"),
+                downloadAudioBtn: document.getElementById("downloadAudioBtn"),
+                downloadMidiBtn: document.getElementById("downloadMidiBtn"),
+                autoStopSelect: document.getElementById("autoStopSelect"),
+                volumeSlider: document.getElementById("volumeSlider"),
+                muteBtn: document.getElementById("muteBtn"),
+                statusText: document.getElementById("statusText"),
+                stateChip: document.getElementById("stateChip"),
+                stateLabel: document.getElementById("stateLabel"),
+                entropyBadge: document.getElementById("entropyBadge"),
+                sectionHud: document.getElementById("sectionHud"),
+                meterHud: document.getElementById("meterHud"),
+                liveChord: document.getElementById("liveChord"),
+                liveRoman: document.getElementById("liveRoman"),
+                beatTrack: document.getElementById("beatTrack"),
+                barCounter: document.getElementById("barCounter"),
+                previewWrap: document.getElementById("previewWrap"),
+                audioPreview: document.getElementById("audioPreview"),
+                chordStrip: document.getElementById("chordStrip"),
+                cadenceTag: document.getElementById("cadenceTag"),
+                keyValue: document.getElementById("keyValue"),
+                modeTierSub: document.getElementById("modeTierSub"),
+                tempoValue: document.getElementById("tempoValue"),
+                grooveSub: document.getElementById("grooveSub"),
+                harmonyValue: document.getElementById("harmonyValue"),
+                voicingSub: document.getElementById("voicingSub"),
+                rhythmValue: document.getElementById("rhythmValue"),
+                polySub: document.getElementById("polySub"),
+                formValue: document.getElementById("formValue"),
+                motifSub: document.getElementById("motifSub"),
+                fxValue: document.getElementById("fxValue"),
+                fxSub: document.getElementById("fxSub"),
+                geomStrip: document.getElementById("geomStrip"),
+                canvas: document.getElementById("visualizer")
+            };
+
+            function setStateChip(mode, label) {
+                el.stateChip.classList.remove("live", "ready");
+                if (mode === "live") el.stateChip.classList.add("live");
+                else if (mode === "ready") el.stateChip.classList.add("ready");
+                el.stateLabel.textContent = label;
+            }
+
+            function renderBlueprintUI(bp) {
+                el.entropyBadge.textContent = `Entropy L${bp.entropyLevel} (${bp.entropyName}) · p=${bp.subP.toFixed(2)}`;
+                el.meterHud.textContent = `${bp.meter.num}/${bp.meter.den} · ${bp.bpm} BPM`;
+
+                el.cadenceTag.innerHTML = `Cadence: <strong>${bp.prog.cadence}</strong>`;
+                el.chordStrip.innerHTML = bp.prog.chords.map((c, idx) =>
+                    `<div class="chord-pill" data-idx="${idx}"><span class="sym">${c.symbol}</span><span class="rom">${c.roman}</span></div>`
+                ).join("");
+
+                el.beatTrack.innerHTML = Array.from({ length: bp.meter.steps }, (_, i) =>
+                    `<span class="beat-pip${bp.meter.accents.includes(i) ? " accent" : ""}" data-step="${i}"></span>`
+                ).join("");
+
+                el.keyValue.textContent = `${bp.keyName} ${bp.scaleObj.name}`;
+                el.modeTierSub.textContent = bp.modIntervals.length
+                    ? `Modulation: ${bp.modIntervals.map(m => m.name).join(", ")}`
+                    : "Modulation: Stay in key";
+
+                el.tempoValue.textContent = `${bp.bpm} BPM · ${bp.tempoLabel} (${bp.meter.num}/${bp.meter.den})`;
+                el.grooveSub.textContent = `Swing: ${Math.round(bp.swing * 100)}%${bp.hasRubato ? " · Rubato drift" : " · Steady"}`;
+
+                el.harmonyValue.textContent = `${bp.prog.chords.length}-Chord · Tier ${bp.harmTier}`;
+                el.voicingSub.textContent = bp.prog.techniques.join(" · ");
+
+                el.rhythmValue.textContent = `${bp.harmStyle} / ${bp.bassStyle}`;
+                el.polySub.textContent = bp.polyPulses ? `Cross-pulse: ${bp.polyPulses} vs ${bp.meter.steps}` : "Cross-pulse: Aligned";
+
+                el.formValue.textContent = bp.sections.map(s => s.name).join(" → ");
+                el.motifSub.textContent = `Motif: ${bp.motifLen} notes · ${[...new Set(bp.sections.map(s => s.transform))].slice(0, 3).join(", ")}`;
+
+                el.fxValue.textContent = bp.selectedFx.slice(0, 3).join(" · ") + (bp.selectedFx.length > 3 ? ` +${bp.selectedFx.length - 3}` : "");
+                el.fxSub.textContent = `${bp.selectedFx.length} active stages`;
+
+                el.geomStrip.innerHTML = [
+                    `Meta <strong>L=${bp.entropyLevel}</strong>`,
+                    `Scale <strong>T${bp.scaleTier}</strong>`,
+                    `Harmony <strong>T${bp.harmTier}</strong>`,
+                    `Meter <strong>T${bp.meterTier}</strong>`,
+                    `Rhythm <strong>T${bp.rhyTier}</strong>`,
+                    `FX <strong>T${bp.fxTier}</strong>`,
+                    `Mod <strong>${bp.modIntervals.length}</strong>`,
+                    `Motif <strong>${bp.motifLen}</strong>`
+                ].map(t => `<span class="geom-tag">${t}</span>`).join("");
+            }
+
+            function formatElapsed(ms) {
+                const sec = Math.max(0, Math.floor(ms / 1000));
+                const m = String(Math.floor(sec / 60)).padStart(2, "0");
+                const s = String(sec % 60).padStart(2, "0");
+                return `${m}:${s}`;
+            }
+
+            function highlightChord(idx, section, barNum) {
+                const pills = el.chordStrip.querySelectorAll(".chord-pill");
+                pills.forEach((p, i) => p.classList.toggle("active", i === idx));
+                const chord = currentBlueprint.prog.chords[idx];
+                if (chord) {
+                    const transposedName = pcName((chord.rootPc + section.keyOffset) % 12, currentBlueprint.useFlats) +
+                        chord.symbol.replace(/^[A-G][#b]?/, "");
+                    el.liveChord.textContent = transposedName;
+                    el.liveRoman.textContent = `${chord.roman}${section.keyOffset ? `  (${section.modName})` : ""}`;
+                    el.liveChord.classList.add("hit");
+                    setTimeout(() => el.liveChord.classList.remove("hit"), 130);
+                }
+                el.sectionHud.textContent = `Section: ${section.name}`;
+                el.barCounter.textContent = `Bar ${barNum} · ${formatElapsed(performance.now() - playStartTimeMs)}`;
+            }
+
+            // =========================================================================
+            // 7. SAFE PLAYBACK, SCHEDULING & RECORDING
+            // =========================================================================
+            function safeTrigger(layer, notes, durSec, time, vel, midiTick, durTicks) {
+                if (!layer || !layer.node || typeof layer.node.triggerAttackRelease !== "function") return;
+                const safeVel = clamp(vel, 0.08, 0.94);
+                const safeDur = Math.max(0.06, durSec);
+                const arr = Array.isArray(notes) ? notes : [notes];
+                if (arr.length === 0) return;
+
+                const toneNotes = arr.map(m => midiToToneNote(m));
+                try {
+                    layer.node.triggerAttackRelease(toneNotes.length === 1 ? toneNotes[0] : toneNotes, safeDur, time, safeVel);
+                } catch (_) {}
+
+                // Log for MIDI export
+                if (midiEvents.length < 16000) {
+                    const midiVel = clamp(Math.round(safeVel * 127), 12, 127);
+                    const ch = layer.ch === 9 ? 10 : layer.ch; // avoid GM percussion channel 9
+                    arr.forEach(m => {
+                        midiEvents.push({
+                            tick: midiTick,
+                            durTicks: Math.max(40, Math.round(durTicks)),
+                            midi: clamp(Math.round(m), 24, 108),
+                            vel: midiVel,
+                            ch
+                        });
+                    });
+                }
+            }
+
+            async function generateAndPlay() {
+                if (isStopping) return;
+                const myRunId = ++runId;
+
+                // Start AudioContext immediately inside click gesture (fixes Chrome autoplay warning)
+                try {
+                    await Tone.start();
+                    if (Tone.context.state !== "running") {
+                        await Tone.context.resume();
+                    }
+                } catch (e) {
+                    el.statusText.textContent = "Audio context could not start.";
+                    return;
+                }
+
+                // Clean up previous playback / recording state
+                el.generateBtn.disabled = true;
+                el.downloadAudioBtn.disabled = true;
+                el.downloadMidiBtn.disabled = true;
+                el.previewWrap.classList.remove("visible");
+                setStateChip("idle", "Generating");
+                el.statusText.textContent = "Synthesizing score & acoustic space...";
+
+                if (elapsedInterval) {
+                    clearInterval(elapsedInterval);
+                    elapsedInterval = null;
+                }
+
+                Tone.Transport.stop();
+                Tone.Transport.cancel(0);
+                if (loopEventId !== null) {
+                    Tone.Transport.clear(loopEventId);
+                    loopEventId = null;
+                }
+
+                if (recorder.state === "started") {
+                    try { await recorder.stop(); } catch (_) {}
+                }
+
+                cleanupRunNodes();
+                applyRandomFumeTheme();
+
+                const bp = generateBlueprint();
+                currentBlueprint = bp;
+                renderBlueprintUI(bp);
+
+                let layers = [];
+                let fx = null;
+                try {
+                    layers = await loadHiddenLayers(bp);
+                    if (myRunId !== runId) {
+                        layers.forEach(l => { try { l.node.dispose(); l.panner.dispose(); l.gain.dispose(); } catch (_) {} });
+                        return;
+                    }
+                    fx = await buildFxChain(bp);
+                    if (myRunId !== runId) {
+                        layers.forEach(l => { try { l.node.dispose(); l.panner.dispose(); l.gain.dispose(); } catch (_) {} });
+                        fx.nodes.forEach(n => { try { n.dispose(); } catch (_) {} });
+                        return;
+                    }
+                } catch (err) {
+                    console.error(err);
+                    el.statusText.textContent = "Audio initialization failed. Try again.";
+                    setStateChip("ready", "Standby");
+                    el.generateBtn.disabled = false;
+                    return;
+                }
+
+                layers.forEach(l => l.panner.connect(fx.fxInput));
+                activeLayers = layers;
+                activeFxNodes = fx.nodes;
+
+                // Reset MIDI log
+                midiEvents = [];
+                totalMidiTicks = 0;
+
+                try {
+                    await recorder.start();
+                } catch (err) {
+                    console.warn("Recorder start skipped:", err);
+                }
+
+                const harmLayers = activeLayers.filter(l => l.role === "harmonic");
+                const bassLayers = activeLayers.filter(l => l.role === "bass");
+                const meloLayers = activeLayers.filter(l => l.role === "melodic");
+
+                const stepsPerBar = bp.meter.steps;
+                const autoStopBars = parseInt(el.autoStopSelect.value, 10) || 0;
+                const scaleLen = bp.scaleObj.intervals.length;
+
+                let globalStep = 0;
+                let motifCursor = 0;
+                let currentMotif = transformMotif(bp.baseMotif, scaleLen, "Prime");
+                let lastSectionIndex = -1;
+
+                Tone.Transport.bpm.value = bp.bpm;
+                Tone.Transport.swing = bp.swing;
+                Tone.Transport.swingSubdivision = "8n";
+
+                playStartTimeMs = performance.now();
+                isPlaying = true;
+                setStateChip("live", "Playing & Recording");
+                el.statusText.textContent = "Live generative stream active.";
+                el.stopBtn.disabled = false;
+
+                elapsedInterval = setInterval(() => {
+                    if (isPlaying && currentBlueprint) {
+                        const bar = Math.floor(globalStep / stepsPerBar) + 1;
+                        el.barCounter.textContent = `Bar ${bar} · ${formatElapsed(performance.now() - playStartTimeMs)}`;
+                    }
+                }, 400);
+
+                loopEventId = Tone.Transport.scheduleRepeat((time) => {
+                    if (myRunId !== runId || !isPlaying) return;
+
+                    const barIndex = Math.floor(globalStep / stepsPerBar);
+                    const stepInBar = globalStep % stepsPerBar;
+
+                    // Auto-stop boundary
+                    if (autoStopBars > 0 && barIndex >= autoStopBars && stepInBar === 0) {
+                        Tone.Draw.schedule(() => {
+                            if (myRunId === runId && isPlaying && !isStopping) {
+                                stopAndFinalize();
+                            }
+                        }, time);
+                        return;
+                    }
+
+                    const progIdx = barIndex % bp.prog.chords.length;
+                    const chord = bp.prog.chords[progIdx];
+                    const sectionLengthBars = Math.max(2, bp.prog.chords.length);
+                    const sectionIndex = Math.floor(barIndex / sectionLengthBars) % bp.sections.length;
+                    const section = bp.sections[sectionIndex];
+
+                    if (sectionIndex !== lastSectionIndex) {
+                        lastSectionIndex = sectionIndex;
+                        currentMotif = transformMotif(bp.baseMotif, scaleLen, section.transform);
+                        motifCursor = 0;
+                        if (bp.hasRubato) {
+                            const drifted = clamp(bp.bpm + Math.round((Math.random() - 0.5) * 20), 60, 178);
+                            Tone.Transport.bpm.rampTo(drifted, 1.8, time);
+                        }
+                    }
+
+                    const activeBpm = Tone.Transport.bpm.value || bp.bpm;
+                    const eighthSec = 30 / activeBpm;
+                    const humanJitter = (Math.random() - 0.5) * (0.012 + bp.entropyLevel * 0.004);
+                    const t = Math.max(time, time + humanJitter);
+                    const curTick = globalStep * 240; // TPQ=480 -> 8th note = 240 ticks
+                    const keyOff = section.keyOffset;
+                    const isAccent = bp.meter.accents.includes(stepInBar);
+                    const isPolyHit = bp.polyPulses > 0 && (globalStep % bp.polyPulses === 0);
+
+                    const chordMidis = chord.midis.map(m => clamp(m + keyOff, ROLE_RANGES.harmonic[0], ROLE_RANGES.harmonic[1]));
+                    const bassRoot = clamp(chord.bassMidi + keyOff, ROLE_RANGES.bass[0], ROLE_RANGES.bass[1]);
+
+                    // ---------------- HARMONIC LAYERS ----------------
+                    harmLayers.forEach((layer, idx) => {
+                        const style = bp.harmStyle;
+                        if (style === "Sustained Pad" && stepInBar === 0) {
+                            safeTrigger(layer, chordMidis, eighthSec * stepsPerBar * 0.96, t, 0.48 * section.energy, curTick, stepsPerBar * 230);
+                        } else if (style === "Half-Pulse" && isAccent) {
+                            const dur = eighthSec * (stepsPerBar / Math.max(1, bp.meter.accents.length)) * 0.85;
+                            safeTrigger(layer, chordMidis, dur, t, (stepInBar === 0 ? 0.54 : 0.42) * section.energy, curTick, 420);
+                        } else if (style === "Syncopated Stab" && (isAccent || isPolyHit || (stepInBar === stepsPerBar - 1 && Math.random() < 0.35))) {
+                            safeTrigger(layer, chordMidis, eighthSec * 0.95, t, (0.4 + Math.random() * 0.14) * section.energy, curTick, 210);
+                        } else if (style.includes("Arp") || style === "Alberti") {
+                            let noteIdx = 0;
+                            if (style === "Arp Up") noteIdx = stepInBar % chordMidis.length;
+                            else if (style === "Arp Down") noteIdx = (chordMidis.length - 1) - (stepInBar % chordMidis.length);
+                            else if (style === "Ping-Pong Arp") {
+                                const cycle = Math.max(1, chordMidis.length * 2 - 2);
+                                const pos = stepInBar % cycle;
+                                noteIdx = pos < chordMidis.length ? pos : cycle - pos;
+                            } else {
+                                const pat = [0, 2, 1, 2];
+                                noteIdx = pat[stepInBar % pat.length] % chordMidis.length;
+                            }
+                            const note = chordMidis[noteIdx] + (idx > 0 ? 12 : 0);
+                            if (Math.random() < 0.88) {
+                                safeTrigger(layer, note, eighthSec * 1.15, t, (isAccent ? 0.54 : 0.38) * section.energy, curTick, 240);
+                            }
+                        }
+                    });
+
+                    // ---------------- BASS LAYERS ----------------
+                    bassLayers.forEach((layer) => {
+                        const style = bp.bassStyle;
+                        if (style === "Pedal Tone" && stepInBar === 0) {
+                            const pedal = clamp(36 + bp.keyPc + keyOff, 31, 46);
+                            safeTrigger(layer, pedal, eighthSec * stepsPerBar * 0.92, t, 0.72 * section.energy, curTick, stepsPerBar * 210);
+                        } else if (style === "Root Pulse" && isAccent) {
+                            safeTrigger(layer, bassRoot, eighthSec * 1.5, t, 0.7 * section.energy, curTick, 330);
+                        } else if (style === "Root–Fifth" && (isAccent || stepInBar === Math.floor(stepsPerBar / 2))) {
+                            const fifth = stepInBar === 0 ? bassRoot : clamp(bassRoot + 7, 31, 52);
+                            safeTrigger(layer, fifth, eighthSec * 1.3, t, 0.68 * section.energy, curTick, 290);
+                        } else if (style === "Octave Bounce" && (stepInBar % 2 === 0 || isPolyHit)) {
+                            const m = stepInBar % 4 === 2 ? bassRoot + 12 : bassRoot;
+                            safeTrigger(layer, m, eighthSec * 0.85, t, 0.64 * section.energy, curTick, 200);
+                        } else if (style === "Syncopated Groove" && (isAccent || isPolyHit || Math.random() < 0.32)) {
+                            const pickTone = Math.random() < 0.25 ? bassRoot + 7 : bassRoot;
+                            safeTrigger(layer, pickTone, eighthSec * 0.9, t, (isAccent ? 0.76 : 0.55) * section.energy, curTick, 210);
+                        } else if (style === "Walking" && (stepInBar % 2 === 0)) {
+                            const stepIv = bp.scaleObj.intervals[((stepInBar / 2) | 0) % scaleLen];
+                            const walkNote = clamp(bassRoot + stepIv, 31, 52);
+                            safeTrigger(layer, walkNote, eighthSec * 1.6, t, 0.66 * section.energy, curTick, 360);
+                        }
+                    });
+
+                    // ---------------- MELODIC MOTIF LAYERS ----------------
+                    if (meloLayers.length > 0) {
+                        const mItem = currentMotif[motifCursor % currentMotif.length];
+                        const fireChance = isAccent ? 0.78 : isPolyHit ? 0.72 : (0.48 + bp.rhyTier * 0.05);
+                        if (!mItem.rest && Math.random() < fireChance) {
+                            const leadLayer = meloLayers[Math.floor(globalStep / Math.max(2, bp.meter.steps)) % meloLayers.length];
+                            const degWrapped = ((mItem.deg % scaleLen) + scaleLen) % scaleLen;
+                            const octShift = Math.floor(mItem.deg / scaleLen) * 12;
+                            const baseNote = 60 + bp.keyPc + keyOff + bp.scaleObj.intervals[degWrapped] + octShift + (section.octShift ? 0 : 0);
+                            const clampedMel = clamp(baseNote, ROLE_RANGES.melodic[0], ROLE_RANGES.melodic[1]);
+                            const durTicks = mItem.durSteps * 220;
+                            safeTrigger(leadLayer, clampedMel, eighthSec * mItem.durSteps * 0.9, t, (0.38 + Math.random() * 0.16) * section.energy, curTick, durTicks);
+
+                            // Rare counter-melody harmony at higher entropy
+                            if (meloLayers.length >= 2 && bp.entropyLevel >= 3 && Math.random() < 0.28) {
+                                const secondLayer = meloLayers[(meloLayers.indexOf(leadLayer) + 1) % meloLayers.length];
+                                const harmDeg = ((degWrapped + 2) % scaleLen);
+                                const harmNote = clamp(60 + bp.keyPc + keyOff + bp.scaleObj.intervals[harmDeg] - (Math.random() < 0.5 ? 12 : 0), 52, 82);
+                                safeTrigger(secondLayer, harmNote, eighthSec * 1.4, t + 0.015, 0.34 * section.energy, curTick, 310);
+                            }
+                            motifCursor++;
+                        } else if (mItem.rest) {
+                            motifCursor++;
+                        }
+                    }
+
+                    // UI Sync via Tone.Draw
+                    const capturedStep = stepInBar;
+                    const capturedProg = progIdx;
+                    const capturedBar = barIndex + 1;
+                    Tone.Draw.schedule(() => {
+                        if (myRunId !== runId || !isPlaying) return;
+                        if (capturedStep === 0) {
+                            liveEnergyBoost = 1.0;
+                            highlightChord(capturedProg, section, capturedBar);
+                        } else if (isAccent) {
+                            liveEnergyBoost = Math.max(liveEnergyBoost, 0.65);
+                        }
+                        const pips = el.beatTrack.querySelectorAll(".beat-pip");
+                        pips.forEach((p, i) => p.classList.toggle("active", i === capturedStep));
+                    }, time);
+
+                    globalStep++;
+                    totalMidiTicks = globalStep * 240;
+                }, "8n");
+
+                Tone.Transport.start();
+            }
+
+            async function stopAndFinalize() {
+                if (isStopping || !isPlaying) return;
+                isStopping = true;
+                isPlaying = false;
+                el.stopBtn.disabled = true;
+                setStateChip("idle", "Finalizing");
+                el.statusText.textContent = "Capturing tail & encoding audio...";
+
+                if (elapsedInterval) {
+                    clearInterval(elapsedInterval);
+                    elapsedInterval = null;
+                }
+
+                Tone.Transport.stop();
+                Tone.Transport.cancel(0);
+                if (loopEventId !== null) {
+                    Tone.Transport.clear(loopEventId);
+                    loopEventId = null;
+                }
+
+                // Release lingering notes gracefully
+                activeLayers.forEach(l => {
+                    try { if (l.node && typeof l.node.releaseAll === "function") l.node.releaseAll(); } catch (_) {}
+                });
+
+                await new Promise(res => setTimeout(res, 650));
+
+                if (recorder.state === "started") {
+                    try {
+                        const blob = await recorder.stop();
+                        if (recordingUrl) URL.revokeObjectURL(recordingUrl);
+                        recordingUrl = URL.createObjectURL(blob);
+                        currentBlobType = blob.type || "audio/webm";
+                        el.audioPreview.src = recordingUrl;
+                        el.previewWrap.classList.add("visible");
+                        el.downloadAudioBtn.disabled = false;
+                    } catch (err) {
+                        console.warn("Recording finalize error:", err);
+                    }
+                }
+
+                el.downloadMidiBtn.disabled = midiEvents.length === 0;
+                el.generateBtn.disabled = false;
+                isStopping = false;
+                setStateChip("ready", "Ready");
+                el.statusText.textContent = midiEvents.length > 0 ? "Take ready to preview or download." : "Stopped.";
+                el.beatTrack.querySelectorAll(".beat-pip").forEach(p => p.classList.remove("active"));
+            }
+
+            function downloadAudio() {
+                if (!recordingUrl || !currentBlueprint) return;
+                let ext = "webm";
+                if (currentBlobType.includes("ogg")) ext = "ogg";
+                else if (currentBlobType.includes("mp4")) ext = "m4a";
+                const slug = currentBlueprint.keyName.replace("#", "s") + "_" + currentBlueprint.scaleObj.name.replace(/[^a-zA-Z0-9]+/g, "");
+                const a = document.createElement("a");
+                a.href = recordingUrl;
+                a.download = `Fumingly_${slug}_L${currentBlueprint.entropyLevel}.${ext}`;
+                a.click();
+            }
+
+            // Standard MIDI File (Format 0, 480 TPQ) pure JS encoder
+            function encodeVLQ(value) {
+                let v = Math.max(0, Math.round(value));
+                const bytes = [v & 0x7F];
+                v >>= 7;
+                while (v > 0) {
+                    bytes.unshift((v & 0x7F) | 0x80);
+                    v >>= 7;
+                }
+                return bytes;
+            }
+
+            function writeUint32(arr, val) {
+                arr.push((val >>> 24) & 0xFF, (val >>> 16) & 0xFF, (val >>> 8) & 0xFF, val & 0xFF);
+            }
+
+            function downloadMidi() {
+                if (!midiEvents.length || !currentBlueprint) return;
+                const tpq = 480;
+                const mpqn = Math.round(60000000 / clamp(currentBlueprint.bpm, 40, 240));
+                const denLog = Math.max(1, Math.round(Math.log2(currentBlueprint.meter.den)));
+
+                const track = [];
+                // Tempo meta event
+                track.push(0x00, 0xFF, 0x51, 0x03, (mpqn >>> 16) & 0xFF, (mpqn >>> 8) & 0xFF, mpqn & 0xFF);
+                // Time signature meta event
+                track.push(0x00, 0xFF, 0x58, 0x04, currentBlueprint.meter.num & 0xFF, denLog & 0xFF, 24, 8);
+
+                const rawMsgs = [];
+                midiEvents.forEach(ev => {
+                    rawMsgs.push({ tick: ev.tick, type: 1, status: 0x90 | (ev.ch & 0x0F), d1: ev.midi, d2: ev.vel });
+                    rawMsgs.push({ tick: Math.min(totalMidiTicks + 480, ev.tick + ev.durTicks), type: 0, status: 0x80 | (ev.ch & 0x0F), d1: ev.midi, d2: 0 });
+                });
+                rawMsgs.sort((a, b) => a.tick - b.tick || a.type - b.type);
+
+                let lastTick = 0;
+                rawMsgs.forEach(m => {
+                    const delta = Math.max(0, m.tick - lastTick);
+                    lastTick = m.tick;
+                    track.push(...encodeVLQ(delta), m.status, m.d1, m.d2);
+                });
+                // End of track
+                track.push(0x00, 0xFF, 0x2F, 0x00);
+
+                const smf = [
+                    0x4D, 0x54, 0x68, 0x64, 0x00, 0x00, 0x00, 0x06,
+                    0x00, 0x00, 0x00, 0x01, (tpq >>> 8) & 0xFF, tpq & 0xFF,
+                    0x4D, 0x54, 0x72, 0x6B
+                ];
+                writeUint32(smf, track.length);
+                smf.push(...track);
+
+                const blob = new Blob([new Uint8Array(smf)], { type: "audio/midi" });
+                const url = URL.createObjectURL(blob);
+                const slug = currentBlueprint.keyName.replace("#", "s") + "_" + currentBlueprint.scaleObj.name.replace(/[^a-zA-Z0-9]+/g, "");
+                const a = document.createElement("a");
+                a.href = url;
+                a.download = `Fumingly_${slug}_L${currentBlueprint.entropyLevel}.mid`;
+                a.click();
+                setTimeout(() => URL.revokeObjectURL(url), 1500);
+            }
+
+            // Volume / Mute controls
+            el.volumeSlider.addEventListener("input", () => {
+                const v = parseFloat(el.volumeSlider.value);
+                if (!isMuted) masterGain.gain.rampTo(v, 0.04);
+                el.muteBtn.textContent = v <= 0.01 ? "Off" : "Vol";
+            });
+
+            el.muteBtn.addEventListener("click", () => {
+                isMuted = !isMuted;
+                masterGain.gain.rampTo(isMuted ? 0 : parseFloat(el.volumeSlider.value), 0.05);
+                el.muteBtn.textContent = isMuted ? "Muted" : "Vol";
+            });
+
+            el.generateBtn.addEventListener("click", generateAndPlay);
+            el.stopBtn.addEventListener("click", stopAndFinalize);
+            el.downloadAudioBtn.addEventListener("click", downloadAudio);
+            el.downloadMidiBtn.addEventListener("click", downloadMidi);
+
+            // =========================================================================
+            // 8. FUMINGLY REACTIVE CANVAS VISUALIZER
+            // =========================================================================
+            const ctx = el.canvas.getContext("2d");
+            const embers = [];
+            let cWidth = 800, cHeight = 220;
+
+            function resizeCanvas() {
+                const rect = el.canvas.getBoundingClientRect();
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                cWidth = Math.max(200, rect.width);
+                cHeight = Math.max(120, rect.height);
+                el.canvas.width = Math.round(cWidth * dpr);
+                el.canvas.height = Math.round(cHeight * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            window.addEventListener("resize", resizeCanvas);
+            resizeCanvas();
+
+            function spawnEmber(energy) {
+                if (embers.length > 95) return;
+                embers.push({
+                    x: Math.random() * cWidth,
+                    y: cHeight + 6,
+                    vx: (Math.random() - 0.5) * 0.9,
+                    vy: -(0.45 + Math.random() * 1.15 + energy * 1.6),
+                    r: 1.5 + Math.random() * 3.8 + energy * 2.5,
+                    life: 1,
+                    decay: 0.006 + Math.random() * 0.011,
+                    wobble: Math.random() * Math.PI * 2,
+                    smoke: Math.random() < 0.42
+                });
+            }
+
+            function renderVisualizer() {
+                requestAnimationFrame(renderVisualizer);
+
+                ctx.clearRect(0, 0, cWidth, cHeight);
+
+                const fft = fftAnalyser.getValue();
+                const wave = waveAnalyser.getValue();
+
+                let energySum = 0;
+                const barCount = Math.min(48, fft.length);
+                for (let i = 0; i < barCount; i++) {
+                    const norm = clamp((fft[i] + 95) / 85, 0, 1);
+                    energySum += norm;
+                }
+                const avgEnergy = isPlaying ? energySum / barCount : 0.04;
+                liveEnergyBoost *= 0.92;
+                const totalEnergy = avgEnergy + liveEnergyBoost * 0.35;
+
+                // Emit embers/smoke particles
+                const emitChance = isPlaying ? 0.35 + totalEnergy * 1.2 : 0.14;
+                if (Math.random() < emitChance) spawnEmber(totalEnergy);
+                if (isPlaying && totalEnergy > 0.38) spawnEmber(totalEnergy);
+
+                // Update & draw rising particles
+                for (let i = embers.length - 1; i >= 0; i--) {
+                    const p = embers[i];
+                    p.wobble += 0.045;
+                    p.x += p.vx + Math.sin(p.wobble) * 0.45;
+                    p.y += p.vy;
+                    p.life -= p.decay;
+                    if (p.life <= 0 || p.y < -20) {
+                        embers.splice(i, 1);
+                        continue;
+                    }
+                    ctx.beginPath();
+                    const radius = p.smoke ? p.r * (2.6 - p.life * 1.4) : p.r * p.life;
+                    ctx.arc(p.x, p.y, Math.max(0.5, radius), 0, Math.PI * 2);
+                    if (p.smoke) {
+                        ctx.fillStyle = activePalette.f3;
+                        ctx.globalAlpha = p.life * (0.14 + totalEnergy * 0.14);
+                    } else {
+                        ctx.fillStyle = p.life > 0.5 ? activePalette.f2 : activePalette.f1;
+                        ctx.globalAlpha = p.life * (0.48 + totalEnergy * 0.45);
+                    }
+                    ctx.fill();
+                }
+                ctx.globalAlpha = 1;
+
+                // Draw smoky spectral horizon bars
+                const barWidth = cWidth / barCount;
+                const grad = ctx.createLinearGradient(0, cHeight, 0, cHeight * 0.25);
+                grad.addColorStop(0, activePalette.f3);
+                grad.addColorStop(0.45, activePalette.f1);
+                grad.addColorStop(1, activePalette.f2);
+
+                ctx.fillStyle = grad;
+                for (let i = 0; i < barCount; i++) {
+                    const db = isPlaying ? fft[i] : -88 + Math.sin(Date.now() * 0.002 + i * 0.45) * 4;
+                    const norm = clamp((db + 96) / 86, 0.03, 1);
+                    const bh = norm * cHeight * 0.62;
+                    ctx.globalAlpha = isPlaying ? 0.28 + norm * 0.45 : 0.16;
+                    ctx.fillRect(i * barWidth + 2, cHeight - bh, Math.max(2, barWidth - 4), bh);
+                }
+                ctx.globalAlpha = 1;
+
+                // Draw glowing waveform ribbon
+                ctx.beginPath();
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = activePalette.f2;
+                ctx.shadowBlur = 12;
+                ctx.shadowColor = activePalette.f1;
+                const stepX = cWidth / Math.max(1, wave.length - 1);
+                for (let i = 0; i < wave.length; i++) {
+                    const sample = isPlaying ? wave[i] : Math.sin(i * 0.14 + Date.now() * 0.0025) * 0.03;
+                    const y = cHeight * 0.55 + sample * cHeight * 0.36;
+                    if (i === 0) ctx.moveTo(0, y);
+                    else ctx.lineTo(i * stepX, y);
+                }
+                ctx.globalAlpha = isPlaying ? 0.72 : 0.24;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+                ctx.globalAlpha = 1;
+            }
+
+            applyRandomFumeTheme();
+            renderVisualizer();
+        })();
     </script>
 </body>
 </html>
