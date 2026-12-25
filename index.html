@@ -749,15 +749,18 @@
                 }));
             }
 
-            // Build meter-agnostic drum & percussion pattern
+            // Build meter-agnostic drum & percussion pattern (50% chance enabled)
             function buildDrumSpec(meter, rhyTier, level) {
+                if (Math.random() >= 0.5) {
+                    return { enabled: false };
+                }
+
                 const steps = meter.steps;
                 const styles = ["backbeat", "four", "breakbeat", "halftime", "tribal", "euclid", "minimal"];
                 const style = pick(styles.slice(0, Math.min(styles.length, 3 + Math.max(rhyTier, level))));
 
-                // Choose kit voice subset (always active with kick or perc groove)
                 const active = {
-                    kick: true,
+                    kick: style === "minimal" ? Math.random() < 0.75 : Math.random() < 0.9,
                     snare: style !== "minimal" || Math.random() < 0.7,
                     clap: Math.random() < (style === "four" || style === "backbeat" ? 0.45 : 0.28),
                     hat: Math.random() < 0.9,
@@ -766,6 +769,9 @@
                     clave: Math.random() < clamp(0.22 + rhyTier * 0.08, 0.22, 0.65),
                     toms: style === "tribal" || Math.random() < clamp(0.25 + level * 0.07, 0.25, 0.7)
                 };
+                if (!active.kick && !active.snare && !active.hat && !active.shaker && !active.clave && !active.toms) {
+                    active.kick = true;
+                }
 
                 let kickPat = Array(steps).fill(false);
                 let snarePat = Array(steps).fill(false);
@@ -810,7 +816,7 @@
                 } else if (style === "tribal") {
                     kickPat = euclid(steps, Math.max(2, Math.round(steps * 0.38)));
                     kickPat[0] = true;
-                    snarePat = meter.acc.map((_, i) => false);
+                    snarePat = Array(steps).fill(false);
                     if (steps >= 6) snarePat[steps - 1] = Math.random() < 0.45;
                     hatPat = euclid(steps, Math.max(2, Math.round(steps * 0.55)));
                     active.toms = true;
@@ -820,21 +826,19 @@
                     snarePat = euclid(steps, clamp(Math.round(steps * 0.26), 1, Math.max(2, Math.floor(steps / 2)))).map((_, i, arr) => arr[(i + Math.max(1, Math.floor(steps / 4))) % steps]);
                     hatPat = euclid(steps, clamp(Math.round(steps * (0.55 + Math.random() * 0.3)), 3, steps));
                 } else {
-                    // minimal
                     kickPat[0] = true;
                     if (steps >= 6) kickPat[mid] = Math.random() < 0.45;
                     if (steps >= 4) snarePat[mid] = Math.random() < 0.65;
                     for (let i = 0; i < steps; i++) hatPat[i] = i % 2 === 0;
                 }
 
-                // Shift patterns randomly slightly at higher randomness levels
                 if (level >= 4 && Math.random() < 0.45) {
                     const rot = 1 + Math.floor(Math.random() * Math.max(1, steps - 2));
                     clavePat = clavePat.map((_, i) => clavePat[(i + rot) % steps]);
                 }
 
-                // Randomized drum kit tuning / timbre
                 return {
+                    enabled: true,
                     style,
                     active,
                     kickPat,
@@ -910,6 +914,7 @@
                 const motifLen = clamp(drawGeo(clamp(0.48 - (level - 1) * 0.03, 0.28, 0.5), 8) + 2, 3, 10);
                 const baseMotif = buildMotif(scaleObj.iv.length, motifLen, rhyTier, level);
 
+                const drums = buildDrumSpec(meter, rhyTier, level);
                 const sectionCount = pick([4, 5, 6]);
                 const sections = Array.from({ length: sectionCount }, (_, i) => {
                     const isPeak = i === Math.floor(sectionCount / 2) || (sectionCount >= 5 && i === sectionCount - 2);
@@ -920,6 +925,7 @@
                         energy: isPeak ? 1.0 : (isSoft ? 0.82 : 0.93),
                         isSoft,
                         isPeak,
+                        hasDrums: drums.enabled ? !(isSoft && Math.random() < 0.45) : false,
                         octShift: isPeak ? 12 : (level >= 6 && Math.random() < 0.3 ? pick([-12, 12]) : 0),
                         mode: i === 0 ? 0 : Math.floor(Math.random() * maxMode),
                         keyOffset,
@@ -929,7 +935,6 @@
                 });
 
                 const layerCount = clamp(drawGeo(clamp(subP, 0.36, 0.68), 5), 2, 5);
-                const drums = buildDrumSpec(meter, rhyTier, level);
 
                 return {
                     level,
@@ -966,7 +971,7 @@
             }
 
             // =========================================================================
-            // 4. LIGHTWEIGHT AUDIO ENGINE & REUSABLE DRUM / PERCUSSION KIT
+            // 4. LIGHTWEIGHT AUDIO ENGINE & LAZY DRUM / PERCUSSION KIT
             // =========================================================================
             Tone.Destination.volume.value = 0;
 
@@ -1099,12 +1104,18 @@
                 revSend.chain(sharedReverb, masterPreBoost);
                 drumRevSend.chain(sharedReverb, masterPreBoost);
                 delSend.chain(sharedDelay, masterPreBoost);
-                drumKit = buildReusableDrumKit();
                 fxReady = true;
             }
 
+            function ensureDrumKit() {
+                if (!drumKit) {
+                    drumKit = buildReusableDrumKit();
+                }
+                return drumKit;
+            }
+
             function tuneDrumKit(spec) {
-                if (!drumKit) return;
+                if (!drumKit || !spec.enabled) return;
                 drumKit.kick.pitchDecay = spec.kickDecay;
                 drumKit.snareFilter.frequency.value = spec.snareFreq;
                 drumKit.snareNoise.envelope.decay = spec.snareDecay;
@@ -1409,11 +1420,17 @@
 
                 const beatSec = 60 / plan.bpm;
                 revSend.gain.value = plan.revSendLevel;
-                drumRevSend.gain.value = clamp(0.08 + plan.fxTier * 0.025, 0.08, 0.22);
                 delSend.gain.value = plan.delSendLevel;
                 sharedDelay.delayTime.value = clamp(beatSec * pick([0.5, 0.75, 1.0]), 0.14, 1.0);
                 sharedDelay.feedback.value = plan.delFeedback;
-                tuneDrumKit(plan.drums);
+
+                if (plan.drums.enabled) {
+                    ensureDrumKit();
+                    tuneDrumKit(plan.drums);
+                    drumRevSend.gain.value = clamp(0.08 + plan.fxTier * 0.025, 0.08, 0.22);
+                } else {
+                    drumRevSend.gain.value = 0;
+                }
 
                 layers.forEach(l => {
                     l.panner.connect(dryBus);
@@ -1508,7 +1525,7 @@
                             bass: clamp(rootBass + sec.keyOffset, RANGES.bass[0], RANGES.bass[1])
                         };
                         barDropout = barIdx > 0 && Math.random() < plan.dropoutProb;
-                        barFill = (barIdx % 4 === 3) && Math.random() < d.fillProb;
+                        barFill = d.enabled && sec.hasDrums && (barIdx % 4 === 3) && Math.random() < d.fillProb;
                     }
 
                     const activeBpm = Tone.Transport.bpm.value || plan.bpm;
@@ -1522,8 +1539,8 @@
                     const chordMidis = barChordCache.midis;
                     const bassRoot = barChordCache.bass;
 
-                    // --- DRUMS & PERCUSSION ---
-                    if (drumKit && !barDropout) {
+                    // --- DRUMS & PERCUSSION (optional per track & per soft section) ---
+                    if (d.enabled && sec.hasDrums && drumKit && !barDropout) {
                         const fillLen = Math.min(3, Math.max(1, Math.floor(stepsPerBar / 2)));
                         const inFill = barFill && step >= stepsPerBar - fillLen;
                         const drumEnergy = sec.isPeak ? 1.0 : sec.isSoft ? 0.72 : 0.9;
@@ -1542,7 +1559,6 @@
                                 }
                             }
                         } else {
-                            // Kick
                             const kickHit = d.active.kick && (d.kickPat[step] || (Math.random() < d.chaosProb * 0.45));
                             if (kickHit && !(sec.isSoft && step > 0 && Math.random() < 0.35)) {
                                 hitDrum(drumKit.kick, "kick", d.kickNote, eighthSec * 0.95, t, (isAccent ? 0.98 : 0.84) * drumEnergy, 36, tick, 200);
@@ -1551,7 +1567,6 @@
                                 }
                             }
 
-                            // Snare + optional clap
                             const snareHit = d.active.snare && d.snarePat[step] && (!sec.isSoft || Math.random() < 0.5);
                             if (snareHit) {
                                 hitDrum(drumKit.snareNoise, "snareNoise", null, d.snareDecay, t, 0.88 * drumEnergy, 38, tick, 170);
@@ -1563,7 +1578,6 @@
                                 hitDrum(drumKit.snareNoise, "snareNoise", null, 0.07, t + eighthSec * 0.5, 0.34 * drumEnergy, 38, tick + 120, 90);
                             }
 
-                            // Hi-hat (closed / open / 16th roll)
                             if (d.active.hat && (d.hatPat[step] || Math.random() < d.chaosProb * 0.35)) {
                                 const useOpen = d.active.openHat && !sec.isSoft && (step === stepsPerBar - 1 || (isAccent && Math.random() < 0.25));
                                 if (useOpen) {
@@ -1576,17 +1590,14 @@
                                 }
                             }
 
-                            // Shaker
                             if (d.active.shaker && d.shakerPat[step]) {
                                 hitDrum(drumKit.shaker, "shaker", null, 0.055, t, (isAccent ? 0.68 : 0.46) * drumEnergy, 70, tick, 110);
                             }
 
-                            // Clave / woodblock
                             if (d.active.clave && (d.clavePat[step] || (isPoly && Math.random() < 0.45))) {
                                 hitDrum(drumKit.clave, "clave", d.claveNote, 0.05, t, (isAccent ? 0.68 : 0.5) * drumEnergy, 75, tick, 110);
                             }
 
-                            // Toms groove accents
                             if (d.active.toms && d.tomPat[step] && (!sec.isSoft || Math.random() < 0.35) && !kickHit) {
                                 const high = step % 2 === 1;
                                 hitDrum(
