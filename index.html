@@ -488,6 +488,18 @@
                 return out;
             }
 
+            function withTimeout(promise, ms, label) {
+                return new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => {
+                        reject(new Error(`${label || "Operation"} timed out after ${ms}ms`));
+                    }, ms);
+                    Promise.resolve(promise).then(
+                        val => { clearTimeout(timer); resolve(val); },
+                        err => { clearTimeout(timer); reject(err); }
+                    );
+                });
+            }
+
             const SHARPS = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
             const FLATS  = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
@@ -971,34 +983,87 @@
             }
 
             // =========================================================================
-            // 4. LIGHTWEIGHT AUDIO ENGINE & LAZY DRUM / PERCUSSION KIT
+            // 4. DOM REFERENCES & UI HELPERS
             // =========================================================================
-            Tone.Destination.volume.value = 0;
+            const el = {
+                generateBtn: document.getElementById("generateBtn"),
+                stopBtn: document.getElementById("stopBtn"),
+                downloadAudioBtn: document.getElementById("downloadAudioBtn"),
+                downloadMidiBtn: document.getElementById("downloadMidiBtn"),
+                lengthSelect: document.getElementById("lengthSelect"),
+                volumeSlider: document.getElementById("volumeSlider"),
+                muteBtn: document.getElementById("muteBtn"),
+                statusText: document.getElementById("statusText"),
+                stateDot: document.getElementById("stateDot"),
+                stateLabel: document.getElementById("stateLabel"),
+                metaKey: document.getElementById("metaKey"),
+                metaTempo: document.getElementById("metaTempo"),
+                beatTrack: document.getElementById("beatTrack"),
+                timerHud: document.getElementById("timerHud"),
+                previewWrap: document.getElementById("previewWrap"),
+                audioPreview: document.getElementById("audioPreview"),
+                canvas: document.getElementById("visualizer")
+            };
 
-            const dryBus = new Tone.Gain(1.0);
-            const drumBus = new Tone.Gain(0.88);
-            const revSend = new Tone.Gain(0.24);
-            const drumRevSend = new Tone.Gain(0.14);
-            const delSend = new Tone.Gain(0.12);
-            const masterPreBoost = new Tone.Gain(1.16);
-            const masterComp = new Tone.Compressor({ threshold: -11, ratio: 3.4, attack: 0.012, release: 0.15 });
-            const masterGain = new Tone.Gain(1.26);
-            const masterLimiter = new Tone.Limiter(-0.5);
-            const fftAnalyser = new Tone.Analyser("fft", 32);
-            const recorder = new Tone.Recorder();
+            function setState(mode, label, status) {
+                el.stateDot.className = "dot" + (mode === "live" ? " live" : mode === "busy" ? " busy" : "");
+                el.stateLabel.textContent = label;
+                if (status) el.statusText.textContent = status;
+            }
 
-            dryBus.connect(masterPreBoost);
-            drumBus.connect(masterPreBoost);
-            masterPreBoost.chain(masterComp, masterGain, masterLimiter);
-            masterLimiter.toDestination();
-            masterLimiter.connect(fftAnalyser);
-            masterLimiter.connect(recorder);
+            function renderPlanUI(plan) {
+                el.metaKey.textContent = `${plan.keyName} ${plan.scaleObj.name}`;
+                el.metaTempo.textContent = `${plan.meter.num}/${plan.meter.den} · ${plan.bpm} BPM`;
+                el.beatTrack.innerHTML = Array.from({ length: plan.meter.steps }, (_, i) =>
+                    `<span class="pip${plan.meter.acc.includes(i) ? " accent" : ""}"></span>`
+                ).join("");
+            }
 
+            function fmtTime(ms) {
+                const s = Math.max(0, Math.floor(ms / 1000));
+                return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
+            }
+
+            function sliderToGain(v) {
+                return v <= 0.005 ? 0 : v * 1.4;
+            }
+
+            // =========================================================================
+            // 5. LAZY AUDIO ENGINE & DRUM KIT (NO BLOCKING ON LOAD)
+            // =========================================================================
+            let dryBus = null;
+            let drumBus = null;
+            let revSend = null;
+            let drumRevSend = null;
+            let delSend = null;
+            let masterPreBoost = null;
+            let masterComp = null;
+            let masterGain = null;
+            let masterLimiter = null;
+            let fftAnalyser = null;
+            let recorder = null;
             let sharedReverb = null;
             let sharedDelay = null;
             let drumKit = null;
-            let fxReady = false;
+            let audioReady = false;
+            let reverbReady = false;
             const drumLastTime = {};
+
+            let activeLayers = [];
+            let loopEventId = null;
+            let recordingUrl = null;
+            let currentBlobType = "audio/webm";
+            let isPlaying = false;
+            let isStopping = false;
+            let isRecording = false;
+            let isMuted = false;
+            let runId = 0;
+            let currentPlan = null;
+            let midiEvents = [];
+            let totalMidiTicks = 0;
+            let playStartMs = 0;
+            let rafId = null;
+            let lastDrawMs = 0;
 
             function buildReusableDrumKit() {
                 const kick = new Tone.MembraneSynth({
@@ -1096,15 +1161,55 @@
                 };
             }
 
-            async function ensureFxBus() {
-                if (fxReady) return;
-                sharedReverb = new Tone.Reverb({ decay: 1.5, preDelay: 0.03, wet: 1 });
+            async function ensureAudioEngine() {
+                if (audioReady) return;
+
+                Tone.Destination.volume.value = 0;
+
+                dryBus = new Tone.Gain(1.0);
+                drumBus = new Tone.Gain(0.88);
+                revSend = new Tone.Gain(0.24);
+                drumRevSend = new Tone.Gain(0.14);
+                delSend = new Tone.Gain(0.12);
+                masterPreBoost = new Tone.Gain(1.16);
+                masterComp = new Tone.Compressor({ threshold: -11, ratio: 3.4, attack: 0.012, release: 0.15 });
+                masterGain = new Tone.Gain(isMuted ? 0 : sliderToGain(parseFloat(el.volumeSlider.value)));
+                masterLimiter = new Tone.Limiter(-0.5);
+                fftAnalyser = new Tone.Analyser("fft", 32);
+
+                dryBus.connect(masterPreBoost);
+                drumBus.connect(masterPreBoost);
+                masterPreBoost.chain(masterComp, masterGain, masterLimiter);
+                masterLimiter.toDestination();
+                masterLimiter.connect(fftAnalyser);
+
+                if (typeof MediaRecorder !== "undefined") {
+                    try {
+                        recorder = new Tone.Recorder();
+                        masterLimiter.connect(recorder);
+                    } catch (err) {
+                        console.warn("Recorder unavailable:", err);
+                        recorder = null;
+                    }
+                }
+
                 sharedDelay = new Tone.FeedbackDelay({ delayTime: 0.28, feedback: 0.28, maxDelay: 1.2, wet: 1 });
-                await sharedReverb.generate();
-                revSend.chain(sharedReverb, masterPreBoost);
-                drumRevSend.chain(sharedReverb, masterPreBoost);
                 delSend.chain(sharedDelay, masterPreBoost);
-                fxReady = true;
+
+                // Avoid blocking forever if OfflineAudioContext stalls during Reverb init
+                try {
+                    sharedReverb = new Tone.Reverb({ decay: 1.5, preDelay: 0.03, wet: 1 });
+                    const revInit = sharedReverb.ready || sharedReverb.generate();
+                    await withTimeout(revInit, 1500, "Reverb");
+                    revSend.chain(sharedReverb, masterPreBoost);
+                    drumRevSend.chain(sharedReverb, masterPreBoost);
+                    reverbReady = true;
+                } catch (err) {
+                    console.warn("Reverb skipped:", err);
+                    reverbReady = false;
+                }
+
+                audioReady = true;
             }
 
             function ensureDrumKit() {
@@ -1122,21 +1227,6 @@
                 drumKit.hatClosedFilter.frequency.value = spec.hatFreq;
                 drumBus.gain.value = 0.88 * spec.levelScale;
             }
-
-            let activeLayers = [];
-            let loopEventId = null;
-            let recordingUrl = null;
-            let currentBlobType = "audio/webm";
-            let isPlaying = false;
-            let isStopping = false;
-            let isMuted = false;
-            let runId = 0;
-            let currentPlan = null;
-            let midiEvents = [];
-            let totalMidiTicks = 0;
-            let playStartMs = 0;
-            let rafId = null;
-            let lastDrawMs = 0;
 
             function disposeLayers() {
                 activeLayers.forEach(l => {
@@ -1225,11 +1315,9 @@
                         const raw = SampleLibrary.load({ instruments: uniqueNames, baseUrl: "samples/" });
                         samplerMap = normalizeSampleResult(raw, uniqueNames);
                         if (!Object.keys(samplerMap).length) throw new Error("empty");
-                        await Promise.race([
-                            Tone.loaded(),
-                            new Promise((_, rej) => setTimeout(() => rej(new Error("timeout")), 5500))
-                        ]);
-                    } catch (_) {
+                        await withTimeout(Tone.loaded(), 4500, "Samples");
+                    } catch (err) {
+                        console.warn("Sample fallback to synth:", err);
                         Object.values(samplerMap).forEach(s => { try { s.dispose(); } catch (__) {} });
                         samplerMap = {};
                         fallback = true;
@@ -1269,52 +1357,6 @@
                 });
 
                 return layers;
-            }
-
-            // =========================================================================
-            // 5. DOM REFERENCES & UI HELPERS
-            // =========================================================================
-            const el = {
-                generateBtn: document.getElementById("generateBtn"),
-                stopBtn: document.getElementById("stopBtn"),
-                downloadAudioBtn: document.getElementById("downloadAudioBtn"),
-                downloadMidiBtn: document.getElementById("downloadMidiBtn"),
-                lengthSelect: document.getElementById("lengthSelect"),
-                volumeSlider: document.getElementById("volumeSlider"),
-                muteBtn: document.getElementById("muteBtn"),
-                statusText: document.getElementById("statusText"),
-                stateDot: document.getElementById("stateDot"),
-                stateLabel: document.getElementById("stateLabel"),
-                metaKey: document.getElementById("metaKey"),
-                metaTempo: document.getElementById("metaTempo"),
-                beatTrack: document.getElementById("beatTrack"),
-                timerHud: document.getElementById("timerHud"),
-                previewWrap: document.getElementById("previewWrap"),
-                audioPreview: document.getElementById("audioPreview"),
-                canvas: document.getElementById("visualizer")
-            };
-
-            function setState(mode, label, status) {
-                el.stateDot.className = "dot" + (mode === "live" ? " live" : mode === "busy" ? " busy" : "");
-                el.stateLabel.textContent = label;
-                if (status) el.statusText.textContent = status;
-            }
-
-            function renderPlanUI(plan) {
-                el.metaKey.textContent = `${plan.keyName} ${plan.scaleObj.name}`;
-                el.metaTempo.textContent = `${plan.meter.num}/${plan.meter.den} · ${plan.bpm} BPM`;
-                el.beatTrack.innerHTML = Array.from({ length: plan.meter.steps }, (_, i) =>
-                    `<span class="pip${plan.meter.acc.includes(i) ? " accent" : ""}"></span>`
-                ).join("");
-            }
-
-            function fmtTime(ms) {
-                const s = Math.max(0, Math.floor(ms / 1000));
-                return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
-            }
-
-            function sliderToGain(v) {
-                return v <= 0.005 ? 0 : v * 1.4;
             }
 
             // =========================================================================
@@ -1371,10 +1413,14 @@
                 const myId = ++runId;
 
                 try {
-                    await Tone.start();
-                    if (Tone.context.state !== "running") await Tone.context.resume();
-                } catch (_) {
+                    await withTimeout(Tone.start(), 2500, "Tone.start");
+                    if (Tone.context.state !== "running") {
+                        await withTimeout(Tone.context.resume(), 1500, "AudioContext resume");
+                    }
+                } catch (err) {
+                    console.warn("Audio start blocked/timed out:", err);
                     setState("idle", "Ready", "Audio blocked.");
+                    el.generateBtn.disabled = false;
                     return;
                 }
 
@@ -1383,388 +1429,409 @@
                 el.downloadAudioBtn.disabled = true;
                 el.downloadMidiBtn.disabled = true;
                 el.previewWrap.classList.remove("show");
-                setState("busy", "Loading", "Loading...");
-
-                stopVisualizer();
-                Tone.Transport.stop();
-                Tone.Transport.cancel(0);
-                if (loopEventId !== null) {
-                    Tone.Transport.clear(loopEventId);
-                    loopEventId = null;
-                }
-                if (recorder.state === "started") {
-                    try { await recorder.stop(); } catch (_) {}
-                }
-
-                disposeLayers();
-                applyRandomPalette();
-
-                const plan = generatePlan();
-                currentPlan = plan;
-                renderPlanUI(plan);
+                el.timerHud.textContent = "00:00";
+                setState("busy", "Loading", "Init audio...");
 
                 let layers = [];
                 try {
-                    await ensureFxBus();
+                    stopVisualizer();
+                    Tone.Transport.stop();
+                    Tone.Transport.cancel(0);
+                    if (loopEventId !== null) {
+                        Tone.Transport.clear(loopEventId);
+                        loopEventId = null;
+                    }
+                    if (recorder && recorder.state === "started") {
+                        try { await withTimeout(recorder.stop(), 1200, "Recorder stop"); } catch (_) {}
+                    }
+                    isRecording = false;
+
+                    disposeLayers();
+                    applyRandomPalette();
+
+                    const plan = generatePlan();
+                    currentPlan = plan;
+                    renderPlanUI(plan);
+
+                    await ensureAudioEngine();
+                    if (myId !== runId) return;
+
+                    setState("busy", "Loading", "Loading sounds...");
                     layers = await loadLayers(plan);
                     if (myId !== runId) {
                         layers.forEach(l => { try { l.node.dispose(); l.gain.dispose(); l.panner.dispose(); } catch (_) {} });
                         return;
                     }
-                } catch (err) {
-                    console.error(err);
-                    setState("idle", "Ready", "Error. Try again.");
-                    el.generateBtn.disabled = false;
-                    return;
-                }
 
-                const beatSec = 60 / plan.bpm;
-                revSend.gain.value = plan.revSendLevel;
-                delSend.gain.value = plan.delSendLevel;
-                sharedDelay.delayTime.value = clamp(beatSec * pick([0.5, 0.75, 1.0]), 0.14, 1.0);
-                sharedDelay.feedback.value = plan.delFeedback;
+                    setState("busy", "Loading", "Starting...");
+                    const beatSec = 60 / plan.bpm;
+                    revSend.gain.value = reverbReady ? plan.revSendLevel : 0;
+                    delSend.gain.value = plan.delSendLevel;
+                    sharedDelay.delayTime.value = clamp(beatSec * pick([0.5, 0.75, 1.0]), 0.14, 1.0);
+                    sharedDelay.feedback.value = plan.delFeedback;
 
-                if (plan.drums.enabled) {
-                    ensureDrumKit();
-                    tuneDrumKit(plan.drums);
-                    drumRevSend.gain.value = clamp(0.08 + plan.fxTier * 0.025, 0.08, 0.22);
-                } else {
-                    drumRevSend.gain.value = 0;
-                }
-
-                layers.forEach(l => {
-                    l.panner.connect(dryBus);
-                    if (l.role !== "bass") {
-                        l.panner.connect(revSend);
-                        if (l.role === "melodic") l.panner.connect(delSend);
-                    }
-                });
-                activeLayers = layers;
-
-                midiEvents = [];
-                totalMidiTicks = 0;
-
-                try { await recorder.start(); } catch (_) {}
-
-                const harmLayers = activeLayers.filter(l => l.role === "harmonic");
-                const bassLayers = activeLayers.filter(l => l.role === "bass");
-                const meloLayers = activeLayers.filter(l => l.role === "melodic");
-
-                const stepsPerBar = plan.meter.steps;
-                const autoStopBars = parseInt(el.lengthSelect.value, 10) || 0;
-                const scaleLen = plan.scaleObj.iv.length;
-                const progLen = plan.chords.length;
-                const d = plan.drums;
-
-                let globalStep = 0;
-                let motifCursor = 0;
-                let currentMotif = mutateMotif(plan.baseMotif, scaleLen, 0, plan.level);
-                let lastSecIdx = -1;
-                let barChordCache = null;
-                let lastBarIdx = -1;
-                let pendingEcho = null;
-                let barDropout = false;
-                let barFill = false;
-
-                Tone.Transport.bpm.value = plan.bpm;
-                Tone.Transport.swing = plan.swing;
-                Tone.Transport.swingSubdivision = "8n";
-
-                playStartMs = performance.now();
-                isPlaying = true;
-                setState("live", "Playing", "Playing.");
-                el.stopBtn.disabled = false;
-                startVisualizer();
-
-                loopEventId = Tone.Transport.scheduleRepeat((time) => {
-                    if (myId !== runId || !isPlaying) return;
-
-                    const barIdx = Math.floor(globalStep / stepsPerBar);
-                    const step = globalStep % stepsPerBar;
-
-                    if (autoStopBars > 0 && barIdx >= autoStopBars && step === 0) {
-                        Tone.Draw.schedule(() => {
-                            if (myId === runId && isPlaying && !isStopping) stopAndFinalize();
-                        }, time);
-                        return;
-                    }
-
-                    const progIdx = barIdx % progLen;
-                    const baseChord = plan.chords[progIdx];
-                    const secLenBars = Math.max(2, progLen);
-                    const secIdx = Math.floor(barIdx / secLenBars) % plan.sections.length;
-                    const sec = plan.sections[secIdx];
-
-                    if (secIdx !== lastSecIdx) {
-                        lastSecIdx = secIdx;
-                        currentMotif = mutateMotif(plan.baseMotif, scaleLen, sec.mode, plan.level);
-                        motifCursor = 0;
-                        if (plan.hasRubato) {
-                            const drifted = clamp(plan.bpm + Math.round((Math.random() - 0.5) * (12 + plan.level * 3)), 60, 178);
-                            Tone.Transport.bpm.rampTo(drifted, 1.4, time);
+                    if (plan.drums.enabled) {
+                        try {
+                            ensureDrumKit();
+                            tuneDrumKit(plan.drums);
+                            drumRevSend.gain.value = reverbReady ? clamp(0.08 + plan.fxTier * 0.025, 0.08, 0.22) : 0;
+                        } catch (err) {
+                            console.warn("Drum kit skipped:", err);
+                            plan.drums.enabled = false;
                         }
+                    } else {
+                        drumRevSend.gain.value = 0;
                     }
 
-                    if (barIdx !== lastBarIdx) {
-                        lastBarIdx = barIdx;
-                        let cloned = baseChord.midis.slice();
-                        let rootBass = baseChord.bassMidi;
-                        if (barIdx >= progLen && Math.random() < plan.chordMutProb) {
-                            const r = Math.random();
-                            if (r < 0.35 && cloned.length >= 3) {
-                                cloned.push(cloned.shift() + 12);
-                            } else if (r < 0.65) {
-                                const extra = pick([2, 6, 9, 10, 11]);
-                                cloned.push(60 + ((baseChord.rootPc + extra) % 12));
-                            } else {
-                                rootBass = cloned[Math.floor(Math.random() * Math.min(2, cloned.length))] - 24;
-                            }
-                        }
-                        barChordCache = {
-                            midis: cloned.map(m => clamp(m + sec.keyOffset, RANGES.harmonic[0], RANGES.harmonic[1])),
-                            bass: clamp(rootBass + sec.keyOffset, RANGES.bass[0], RANGES.bass[1])
-                        };
-                        barDropout = barIdx > 0 && Math.random() < plan.dropoutProb;
-                        barFill = d.enabled && sec.hasDrums && (barIdx % 4 === 3) && Math.random() < d.fillProb;
-                    }
-
-                    const activeBpm = Tone.Transport.bpm.value || plan.bpm;
-                    const eighthSec = 30 / activeBpm;
-                    const jitter = (Math.random() - 0.5) * (0.007 + plan.level * 0.0028);
-                    const t = Math.max(time, time + jitter);
-                    const tick = globalStep * 240;
-                    const keyOff = sec.keyOffset;
-                    const isAccent = plan.meter.acc.includes(step);
-                    const isPoly = plan.polyPulses > 0 && (globalStep % plan.polyPulses === 0);
-                    const chordMidis = barChordCache.midis;
-                    const bassRoot = barChordCache.bass;
-
-                    // --- DRUMS & PERCUSSION (optional per track & per soft section) ---
-                    if (d.enabled && sec.hasDrums && drumKit && !barDropout) {
-                        const fillLen = Math.min(3, Math.max(1, Math.floor(stepsPerBar / 2)));
-                        const inFill = barFill && step >= stepsPerBar - fillLen;
-                        const drumEnergy = sec.isPeak ? 1.0 : sec.isSoft ? 0.72 : 0.9;
-
-                        if (inFill) {
-                            const posFromEnd = stepsPerBar - 1 - step;
-                            if (posFromEnd >= 2) {
-                                hitDrum(drumKit.tomHigh, "tomHigh", d.tomHighNote, eighthSec * 0.75, t, 0.85 * drumEnergy, 50, tick, 180);
-                            } else if (posFromEnd === 1) {
-                                hitDrum(drumKit.tomLow, "tomLow", d.tomLowNote, eighthSec * 0.75, t, 0.88 * drumEnergy, 45, tick, 180);
-                            } else {
-                                hitDrum(drumKit.snareNoise, "snareNoise", null, eighthSec * 0.65, t, 0.82 * drumEnergy, 38, tick, 140);
-                                hitDrum(drumKit.snareBody, "snareBody", d.snareBodyNote, eighthSec * 0.45, t, 0.82 * drumEnergy, 0, tick, 140);
-                                if (Math.random() < 0.65) {
-                                    hitDrum(drumKit.snareNoise, "snareNoise", null, eighthSec * 0.4, t + eighthSec * 0.5, 0.72 * drumEnergy, 38, tick + 120, 100);
-                                }
-                            }
-                        } else {
-                            const kickHit = d.active.kick && (d.kickPat[step] || (Math.random() < d.chaosProb * 0.45));
-                            if (kickHit && !(sec.isSoft && step > 0 && Math.random() < 0.35)) {
-                                hitDrum(drumKit.kick, "kick", d.kickNote, eighthSec * 0.95, t, (isAccent ? 0.98 : 0.84) * drumEnergy, 36, tick, 200);
-                                if (plan.level >= 4 && Math.random() < d.rollProb * 0.5) {
-                                    hitDrum(drumKit.kick, "kick", d.kickNote, eighthSec * 0.45, t + eighthSec * 0.5, 0.68 * drumEnergy, 36, tick + 110, 100);
-                                }
-                            }
-
-                            const snareHit = d.active.snare && d.snarePat[step] && (!sec.isSoft || Math.random() < 0.5);
-                            if (snareHit) {
-                                hitDrum(drumKit.snareNoise, "snareNoise", null, d.snareDecay, t, 0.88 * drumEnergy, 38, tick, 170);
-                                hitDrum(drumKit.snareBody, "snareBody", d.snareBodyNote, 0.09, t, 0.84 * drumEnergy, 0, tick, 170);
-                                if (d.active.clap && (sec.isPeak || Math.random() < 0.6)) {
-                                    hitDrum(drumKit.clap, "clap", null, 0.14, t, 0.74 * drumEnergy, 39, tick, 160);
-                                }
-                            } else if (d.active.snare && !sec.isSoft && Math.random() < d.ghostProb) {
-                                hitDrum(drumKit.snareNoise, "snareNoise", null, 0.07, t + eighthSec * 0.5, 0.34 * drumEnergy, 38, tick + 120, 90);
-                            }
-
-                            if (d.active.hat && (d.hatPat[step] || Math.random() < d.chaosProb * 0.35)) {
-                                const useOpen = d.active.openHat && !sec.isSoft && (step === stepsPerBar - 1 || (isAccent && Math.random() < 0.25));
-                                if (useOpen) {
-                                    hitDrum(drumKit.hatOpen, "hatOpen", null, eighthSec * 1.1, t, 0.72 * drumEnergy, 46, tick, 220);
-                                } else {
-                                    hitDrum(drumKit.hatClosed, "hatClosed", null, 0.04, t, (isAccent ? 0.76 : 0.54) * drumEnergy, 42, tick, 110);
-                                    if (Math.random() < d.rollProb) {
-                                        hitDrum(drumKit.hatClosed, "hatClosed", null, 0.035, t + eighthSec * 0.5, 0.44 * drumEnergy, 42, tick + 120, 90);
-                                    }
-                                }
-                            }
-
-                            if (d.active.shaker && d.shakerPat[step]) {
-                                hitDrum(drumKit.shaker, "shaker", null, 0.055, t, (isAccent ? 0.68 : 0.46) * drumEnergy, 70, tick, 110);
-                            }
-
-                            if (d.active.clave && (d.clavePat[step] || (isPoly && Math.random() < 0.45))) {
-                                hitDrum(drumKit.clave, "clave", d.claveNote, 0.05, t, (isAccent ? 0.68 : 0.5) * drumEnergy, 75, tick, 110);
-                            }
-
-                            if (d.active.toms && d.tomPat[step] && (!sec.isSoft || Math.random() < 0.35) && !kickHit) {
-                                const high = step % 2 === 1;
-                                hitDrum(
-                                    high ? drumKit.tomHigh : drumKit.tomLow,
-                                    high ? "tomHigh" : "tomLow",
-                                    high ? d.tomHighNote : d.tomLowNote,
-                                    eighthSec * 0.85, t, 0.66 * drumEnergy,
-                                    high ? 50 : 45, tick, 180
-                                );
-                            }
-                        }
-                    }
-
-                    // --- HARMONIC ---
-                    if (!barDropout) {
-                        harmLayers.forEach((layer, idx) => {
-                            const st = sec.harmStyle;
-                            if (st === "pad" && step === 0) {
-                                trigger(layer, chordMidis, eighthSec * stepsPerBar * 0.96, t, 0.72 * sec.energy, tick, stepsPerBar * 230);
-                            } else if (st === "half" && isAccent) {
-                                const dur = eighthSec * (stepsPerBar / Math.max(1, plan.meter.acc.length)) * 0.85;
-                                trigger(layer, chordMidis, dur, t, (step === 0 ? 0.76 : 0.64) * sec.energy, tick, 420);
-                            } else if (st === "stab" && (isAccent || isPoly || (step === stepsPerBar - 1 && Math.random() < 0.35))) {
-                                trigger(layer, chordMidis, eighthSec * 0.8, t, (0.64 + Math.random() * 0.16) * sec.energy, tick, 190);
-                            } else if (st === "arpUp" || st === "arpDn" || st === "arpPP" || st === "alberti") {
-                                let ni = 0;
-                                if (st === "arpUp") ni = step % chordMidis.length;
-                                else if (st === "arpDn") ni = (chordMidis.length - 1) - (step % chordMidis.length);
-                                else if (st === "arpPP") {
-                                    const cyc = Math.max(1, chordMidis.length * 2 - 2);
-                                    const p = step % cyc;
-                                    ni = p < chordMidis.length ? p : cyc - p;
-                                } else {
-                                    ni = [0, 2, 1, 2][step % 4] % chordMidis.length;
-                                }
-                                const n = chordMidis[ni] + (idx > 0 ? 12 : 0);
-                                if (Math.random() < 0.9) {
-                                    trigger(layer, n, eighthSec * 1.1, t, (isAccent ? 0.76 : 0.6) * sec.energy, tick, 230);
-                                }
-                            }
-                        });
-                    }
-
-                    // --- BASS ---
-                    bassLayers.forEach(layer => {
-                        const isLast = step === stepsPerBar - 1;
-                        if (isLast && Math.random() < plan.bassPickupProb) {
-                            const nextChord = plan.chords[(progIdx + 1) % progLen];
-                            const nextRoot = clamp(nextChord.bassMidi + keyOff, RANGES.bass[0], RANGES.bass[1]);
-                            const pickup = clamp(nextRoot + pick([-1, 1, 7, -5]), RANGES.bass[0], RANGES.bass[1]);
-                            trigger(layer, pickup, eighthSec * 0.85, t, 0.84 * sec.energy, tick, 200);
-                            return;
-                        }
-                        if (barDropout && !isAccent) return;
-                        const st = sec.bassStyle;
-                        if (st === "pedal" && step === 0) {
-                            const pedal = clamp(36 + plan.keyPc + keyOff, 29, 46);
-                            trigger(layer, pedal, eighthSec * stepsPerBar * 0.92, t, 0.9 * sec.energy, tick, stepsPerBar * 215);
-                        } else if (st === "pulse" && isAccent) {
-                            trigger(layer, bassRoot, eighthSec * 1.45, t, 0.9 * sec.energy, tick, 320);
-                        } else if (st === "r5" && (isAccent || step === Math.floor(stepsPerBar / 2))) {
-                            const note = step === 0 ? bassRoot : clamp(bassRoot + 7, RANGES.bass[0], RANGES.bass[1]);
-                            trigger(layer, note, eighthSec * 1.25, t, 0.88 * sec.energy, tick, 290);
-                        } else if (st === "oct" && (step % 2 === 0 || isPoly)) {
-                            const note = step % 4 === 2 ? clamp(bassRoot + 12, RANGES.bass[0], RANGES.bass[1]) : bassRoot;
-                            trigger(layer, note, eighthSec * 0.85, t, 0.86 * sec.energy, tick, 200);
-                        } else if (st === "sync" && (isAccent || isPoly || Math.random() < 0.35)) {
-                            const note = Math.random() < 0.25 ? clamp(bassRoot + 7, RANGES.bass[0], RANGES.bass[1]) : bassRoot;
-                            trigger(layer, note, eighthSec * 0.85, t, (isAccent ? 0.92 : 0.76) * sec.energy, tick, 200);
-                        } else if (st === "walk" && step % 2 === 0) {
-                            const walkIv = plan.scaleObj.iv[((step / 2) | 0) % scaleLen];
-                            const note = clamp(bassRoot + walkIv, RANGES.bass[0], RANGES.bass[1]);
-                            trigger(layer, note, eighthSec * 1.5, t, 0.86 * sec.energy, tick, 350);
+                    layers.forEach(l => {
+                        l.panner.connect(dryBus);
+                        if (l.role !== "bass") {
+                            if (reverbReady) l.panner.connect(revSend);
+                            if (l.role === "melodic") l.panner.connect(delSend);
                         }
                     });
+                    activeLayers = layers;
 
-                    // --- MELODY ---
-                    if (meloLayers.length > 0) {
-                        if (pendingEcho && pendingEcho.step === globalStep) {
-                            const echoLayer = meloLayers[(pendingEcho.layerIdx + 1) % meloLayers.length];
-                            trigger(echoLayer, pendingEcho.note, eighthSec * 1.15, t, 0.68 * sec.energy, tick, 250);
-                            pendingEcho = null;
-                        }
+                    midiEvents = [];
+                    totalMidiTicks = 0;
 
-                        if (step === 0 && plan.level >= 3 && Math.random() < (plan.level - 2) * 0.12) {
-                            currentMotif = mutateMotif(currentMotif, scaleLen, Math.floor(Math.random() * 6), plan.level);
-                        }
-
-                        const mItem = currentMotif[motifCursor % currentMotif.length];
-                        const fireChance = isAccent ? 0.84 : isPoly ? 0.78 : clamp(0.5 + plan.rhyTier * 0.06, 0.5, 0.86);
-
-                        if (!mItem.rest && Math.random() < fireChance) {
-                            const leadIdx = Math.floor(globalStep / Math.max(2, stepsPerBar)) % meloLayers.length;
-                            const lead = meloLayers[leadIdx];
-
-                            let baseNote;
-                            if (Math.random() < plan.escapeProb) {
-                                const randDeg = Math.floor(Math.random() * scaleLen);
-                                const octJump = plan.level >= 4 ? pick([-12, 0, 12]) : pick([0, 0, 12]);
-                                baseNote = 60 + plan.keyPc + keyOff + plan.scaleObj.iv[randDeg] + sec.octShift + octJump;
-                            } else {
-                                const degWrap = ((mItem.deg % scaleLen) + scaleLen) % scaleLen;
-                                const octShift = Math.floor(mItem.deg / scaleLen) * 12;
-                                const wildOct = (plan.level >= 5 && Math.random() < 0.25) ? pick([-12, 12]) : 0;
-                                baseNote = 60 + plan.keyPc + keyOff + plan.scaleObj.iv[degWrap] + octShift + sec.octShift + wildOct;
-                            }
-
-                            if (Math.random() < plan.chromProb) {
-                                baseNote += pick([-1, 1, 6, -6]);
-                            }
-
-                            const melMidi = clamp(baseNote, RANGES.melodic[0], RANGES.melodic[1]);
-                            const artMult = Math.random() < (0.14 + plan.level * 0.05) ? pick([0.4, 0.55, 1.65, 2.2]) : 0.9;
-                            const durSec = eighthSec * mItem.durSteps * artMult;
-                            const durTicks = mItem.durSteps * 220 * artMult;
-                            const vel = (0.82 + Math.random() * 0.16) * sec.energy;
-
-                            if (Math.random() < plan.dyadProb) {
-                                const ivChoice = plan.level >= 5 ? pick([1, 2, 3, 4, 5, 6, 7, 9, 10]) : pick([3, 4, 5, 7, 9]);
-                                const second = clamp(melMidi + (Math.random() < 0.5 ? ivChoice : -ivChoice), RANGES.melodic[0] - 5, RANGES.melodic[1]);
-                                trigger(lead, [melMidi, second], durSec, t, vel, tick, durTicks);
-                            } else {
-                                trigger(lead, melMidi, durSec, t, vel, tick, durTicks);
-                            }
-
-                            if (Math.random() < plan.ornamentProb) {
-                                const subDiv = Math.random() < 0.35 ? (1 / 3) : 0.5;
-                                const ornMidi = clamp(melMidi + pick([-2, -1, 1, 2, 3, -3, 12]), RANGES.melodic[0], RANGES.melodic[1]);
-                                trigger(lead, ornMidi, eighthSec * 0.45, t + eighthSec * subDiv, vel * 0.85, tick + Math.round(240 * subDiv), 110);
-                                if (plan.level >= 5 && Math.random() < 0.4) {
-                                    const orn2 = clamp(melMidi + pick([-1, 1, 2, 5, 7]), RANGES.melodic[0], RANGES.melodic[1]);
-                                    trigger(lead, orn2, eighthSec * 0.38, t + eighthSec * 0.72, vel * 0.8, tick + 170, 90);
-                                }
-                            }
-
-                            if (!pendingEcho && Math.random() < plan.echoProb) {
-                                pendingEcho = {
-                                    step: globalStep + pick([1, 2, 3]),
-                                    note: clamp(melMidi + pick([0, -12, 7, 5, -5]), RANGES.melodic[0] - 5, RANGES.melodic[1]),
-                                    layerIdx: leadIdx
-                                };
-                            }
-
-                            motifCursor++;
-                        } else if (mItem.rest) {
-                            motifCursor++;
+                    if (recorder) {
+                        try {
+                            await withTimeout(recorder.start(), 1200, "Recorder start");
+                            isRecording = true;
+                        } catch (err) {
+                            console.warn("Recorder skipped:", err);
+                            isRecording = false;
                         }
                     }
 
-                    // Lightweight beat & timer sync
-                    const capStep = step;
-                    Tone.Draw.schedule(() => {
+                    const harmLayers = activeLayers.filter(l => l.role === "harmonic");
+                    const bassLayers = activeLayers.filter(l => l.role === "bass");
+                    const meloLayers = activeLayers.filter(l => l.role === "melodic");
+
+                    const stepsPerBar = plan.meter.steps;
+                    const autoStopBars = parseInt(el.lengthSelect.value, 10) || 0;
+                    const scaleLen = plan.scaleObj.iv.length;
+                    const progLen = plan.chords.length;
+                    const d = plan.drums;
+
+                    let globalStep = 0;
+                    let motifCursor = 0;
+                    let currentMotif = mutateMotif(plan.baseMotif, scaleLen, 0, plan.level);
+                    let lastSecIdx = -1;
+                    let barChordCache = null;
+                    let lastBarIdx = -1;
+                    let pendingEcho = null;
+                    let barDropout = false;
+                    let barFill = false;
+
+                    Tone.Transport.bpm.value = plan.bpm;
+                    Tone.Transport.swing = plan.swing;
+                    Tone.Transport.swingSubdivision = "8n";
+
+                    playStartMs = performance.now();
+                    isPlaying = true;
+                    setState("live", "Playing", "Playing.");
+                    el.stopBtn.disabled = false;
+                    startVisualizer();
+
+                    loopEventId = Tone.Transport.scheduleRepeat((time) => {
                         if (myId !== runId || !isPlaying) return;
-                        if (capStep === 0) {
-                            el.timerHud.textContent = fmtTime(performance.now() - playStartMs);
-                        }
-                        const pips = el.beatTrack.children;
-                        for (let i = 0; i < pips.length; i++) {
-                            pips[i].classList.toggle("on", i === capStep);
-                        }
-                    }, time);
 
-                    globalStep++;
-                    if (globalStep * 240 > totalMidiTicks) totalMidiTicks = globalStep * 240;
-                }, "8n");
+                        const barIdx = Math.floor(globalStep / stepsPerBar);
+                        const step = globalStep % stepsPerBar;
 
-                Tone.Transport.start();
+                        if (autoStopBars > 0 && barIdx >= autoStopBars && step === 0) {
+                            Tone.Draw.schedule(() => {
+                                if (myId === runId && isPlaying && !isStopping) stopAndFinalize();
+                            }, time);
+                            return;
+                        }
+
+                        const progIdx = barIdx % progLen;
+                        const baseChord = plan.chords[progIdx];
+                        const secLenBars = Math.max(2, progLen);
+                        const secIdx = Math.floor(barIdx / secLenBars) % plan.sections.length;
+                        const sec = plan.sections[secIdx];
+
+                        if (secIdx !== lastSecIdx) {
+                            lastSecIdx = secIdx;
+                            currentMotif = mutateMotif(plan.baseMotif, scaleLen, sec.mode, plan.level);
+                            motifCursor = 0;
+                            if (plan.hasRubato) {
+                                const drifted = clamp(plan.bpm + Math.round((Math.random() - 0.5) * (12 + plan.level * 3)), 60, 178);
+                                Tone.Transport.bpm.rampTo(drifted, 1.4, time);
+                            }
+                        }
+
+                        if (barIdx !== lastBarIdx) {
+                            lastBarIdx = barIdx;
+                            let cloned = baseChord.midis.slice();
+                            let rootBass = baseChord.bassMidi;
+                            if (barIdx >= progLen && Math.random() < plan.chordMutProb) {
+                                const r = Math.random();
+                                if (r < 0.35 && cloned.length >= 3) {
+                                    cloned.push(cloned.shift() + 12);
+                                } else if (r < 0.65) {
+                                    const extra = pick([2, 6, 9, 10, 11]);
+                                    cloned.push(60 + ((baseChord.rootPc + extra) % 12));
+                                } else {
+                                    rootBass = cloned[Math.floor(Math.random() * Math.min(2, cloned.length))] - 24;
+                                }
+                            }
+                            barChordCache = {
+                                midis: cloned.map(m => clamp(m + sec.keyOffset, RANGES.harmonic[0], RANGES.harmonic[1])),
+                                bass: clamp(rootBass + sec.keyOffset, RANGES.bass[0], RANGES.bass[1])
+                            };
+                            barDropout = barIdx > 0 && Math.random() < plan.dropoutProb;
+                            barFill = d.enabled && sec.hasDrums && (barIdx % 4 === 3) && Math.random() < d.fillProb;
+                        }
+
+                        const activeBpm = Tone.Transport.bpm.value || plan.bpm;
+                        const eighthSec = 30 / activeBpm;
+                        const jitter = (Math.random() - 0.5) * (0.007 + plan.level * 0.0028);
+                        const t = Math.max(time, time + jitter);
+                        const tick = globalStep * 240;
+                        const keyOff = sec.keyOffset;
+                        const isAccent = plan.meter.acc.includes(step);
+                        const isPoly = plan.polyPulses > 0 && (globalStep % plan.polyPulses === 0);
+                        const chordMidis = barChordCache.midis;
+                        const bassRoot = barChordCache.bass;
+
+                        // --- DRUMS & PERCUSSION (optional per track & per soft section) ---
+                        if (d.enabled && sec.hasDrums && drumKit && !barDropout) {
+                            const fillLen = Math.min(3, Math.max(1, Math.floor(stepsPerBar / 2)));
+                            const inFill = barFill && step >= stepsPerBar - fillLen;
+                            const drumEnergy = sec.isPeak ? 1.0 : sec.isSoft ? 0.72 : 0.9;
+
+                            if (inFill) {
+                                const posFromEnd = stepsPerBar - 1 - step;
+                                if (posFromEnd >= 2) {
+                                    hitDrum(drumKit.tomHigh, "tomHigh", d.tomHighNote, eighthSec * 0.75, t, 0.85 * drumEnergy, 50, tick, 180);
+                                } else if (posFromEnd === 1) {
+                                    hitDrum(drumKit.tomLow, "tomLow", d.tomLowNote, eighthSec * 0.75, t, 0.88 * drumEnergy, 45, tick, 180);
+                                } else {
+                                    hitDrum(drumKit.snareNoise, "snareNoise", null, eighthSec * 0.65, t, 0.82 * drumEnergy, 38, tick, 140);
+                                    hitDrum(drumKit.snareBody, "snareBody", d.snareBodyNote, eighthSec * 0.45, t, 0.82 * drumEnergy, 0, tick, 140);
+                                    if (Math.random() < 0.65) {
+                                        hitDrum(drumKit.snareNoise, "snareNoise", null, eighthSec * 0.4, t + eighthSec * 0.5, 0.72 * drumEnergy, 38, tick + 120, 100);
+                                    }
+                                }
+                            } else {
+                                const kickHit = d.active.kick && (d.kickPat[step] || (Math.random() < d.chaosProb * 0.45));
+                                if (kickHit && !(sec.isSoft && step > 0 && Math.random() < 0.35)) {
+                                    hitDrum(drumKit.kick, "kick", d.kickNote, eighthSec * 0.95, t, (isAccent ? 0.98 : 0.84) * drumEnergy, 36, tick, 200);
+                                    if (plan.level >= 4 && Math.random() < d.rollProb * 0.5) {
+                                        hitDrum(drumKit.kick, "kick", d.kickNote, eighthSec * 0.45, t + eighthSec * 0.5, 0.68 * drumEnergy, 36, tick + 110, 100);
+                                    }
+                                }
+
+                                const snareHit = d.active.snare && d.snarePat[step] && (!sec.isSoft || Math.random() < 0.5);
+                                if (snareHit) {
+                                    hitDrum(drumKit.snareNoise, "snareNoise", null, d.snareDecay, t, 0.88 * drumEnergy, 38, tick, 170);
+                                    hitDrum(drumKit.snareBody, "snareBody", d.snareBodyNote, 0.09, t, 0.84 * drumEnergy, 0, tick, 170);
+                                    if (d.active.clap && (sec.isPeak || Math.random() < 0.6)) {
+                                        hitDrum(drumKit.clap, "clap", null, 0.14, t, 0.74 * drumEnergy, 39, tick, 160);
+                                    }
+                                } else if (d.active.snare && !sec.isSoft && Math.random() < d.ghostProb) {
+                                    hitDrum(drumKit.snareNoise, "snareNoise", null, 0.07, t + eighthSec * 0.5, 0.34 * drumEnergy, 38, tick + 120, 90);
+                                }
+
+                                if (d.active.hat && (d.hatPat[step] || Math.random() < d.chaosProb * 0.35)) {
+                                    const useOpen = d.active.openHat && !sec.isSoft && (step === stepsPerBar - 1 || (isAccent && Math.random() < 0.25));
+                                    if (useOpen) {
+                                        hitDrum(drumKit.hatOpen, "hatOpen", null, eighthSec * 1.1, t, 0.72 * drumEnergy, 46, tick, 220);
+                                    } else {
+                                        hitDrum(drumKit.hatClosed, "hatClosed", null, 0.04, t, (isAccent ? 0.76 : 0.54) * drumEnergy, 42, tick, 110);
+                                        if (Math.random() < d.rollProb) {
+                                            hitDrum(drumKit.hatClosed, "hatClosed", null, 0.035, t + eighthSec * 0.5, 0.44 * drumEnergy, 42, tick + 120, 90);
+                                        }
+                                    }
+                                }
+
+                                if (d.active.shaker && d.shakerPat[step]) {
+                                    hitDrum(drumKit.shaker, "shaker", null, 0.055, t, (isAccent ? 0.68 : 0.46) * drumEnergy, 70, tick, 110);
+                                }
+
+                                if (d.active.clave && (d.clavePat[step] || (isPoly && Math.random() < 0.45))) {
+                                    hitDrum(drumKit.clave, "clave", d.claveNote, 0.05, t, (isAccent ? 0.68 : 0.5) * drumEnergy, 75, tick, 110);
+                                }
+
+                                if (d.active.toms && d.tomPat[step] && (!sec.isSoft || Math.random() < 0.35) && !kickHit) {
+                                    const high = step % 2 === 1;
+                                    hitDrum(
+                                        high ? drumKit.tomHigh : drumKit.tomLow,
+                                        high ? "tomHigh" : "tomLow",
+                                        high ? d.tomHighNote : d.tomLowNote,
+                                        eighthSec * 0.85, t, 0.66 * drumEnergy,
+                                        high ? 50 : 45, tick, 180
+                                    );
+                                }
+                            }
+                        }
+
+                        // --- HARMONIC ---
+                        if (!barDropout) {
+                            harmLayers.forEach((layer, idx) => {
+                                const st = sec.harmStyle;
+                                if (st === "pad" && step === 0) {
+                                    trigger(layer, chordMidis, eighthSec * stepsPerBar * 0.96, t, 0.72 * sec.energy, tick, stepsPerBar * 230);
+                                } else if (st === "half" && isAccent) {
+                                    const dur = eighthSec * (stepsPerBar / Math.max(1, plan.meter.acc.length)) * 0.85;
+                                    trigger(layer, chordMidis, dur, t, (step === 0 ? 0.76 : 0.64) * sec.energy, tick, 420);
+                                } else if (st === "stab" && (isAccent || isPoly || (step === stepsPerBar - 1 && Math.random() < 0.35))) {
+                                    trigger(layer, chordMidis, eighthSec * 0.8, t, (0.64 + Math.random() * 0.16) * sec.energy, tick, 190);
+                                } else if (st === "arpUp" || st === "arpDn" || st === "arpPP" || st === "alberti") {
+                                    let ni = 0;
+                                    if (st === "arpUp") ni = step % chordMidis.length;
+                                    else if (st === "arpDn") ni = (chordMidis.length - 1) - (step % chordMidis.length);
+                                    else if (st === "arpPP") {
+                                        const cyc = Math.max(1, chordMidis.length * 2 - 2);
+                                        const p = step % cyc;
+                                        ni = p < chordMidis.length ? p : cyc - p;
+                                    } else {
+                                        ni = [0, 2, 1, 2][step % 4] % chordMidis.length;
+                                    }
+                                    const n = chordMidis[ni] + (idx > 0 ? 12 : 0);
+                                    if (Math.random() < 0.9) {
+                                        trigger(layer, n, eighthSec * 1.1, t, (isAccent ? 0.76 : 0.6) * sec.energy, tick, 230);
+                                    }
+                                }
+                            });
+                        }
+
+                        // --- BASS ---
+                        bassLayers.forEach(layer => {
+                            const isLast = step === stepsPerBar - 1;
+                            if (isLast && Math.random() < plan.bassPickupProb) {
+                                const nextChord = plan.chords[(progIdx + 1) % progLen];
+                                const nextRoot = clamp(nextChord.bassMidi + keyOff, RANGES.bass[0], RANGES.bass[1]);
+                                const pickup = clamp(nextRoot + pick([-1, 1, 7, -5]), RANGES.bass[0], RANGES.bass[1]);
+                                trigger(layer, pickup, eighthSec * 0.85, t, 0.84 * sec.energy, tick, 200);
+                                return;
+                            }
+                            if (barDropout && !isAccent) return;
+                            const st = sec.bassStyle;
+                            if (st === "pedal" && step === 0) {
+                                const pedal = clamp(36 + plan.keyPc + keyOff, 29, 46);
+                                trigger(layer, pedal, eighthSec * stepsPerBar * 0.92, t, 0.9 * sec.energy, tick, stepsPerBar * 215);
+                            } else if (st === "pulse" && isAccent) {
+                                trigger(layer, bassRoot, eighthSec * 1.45, t, 0.9 * sec.energy, tick, 320);
+                            } else if (st === "r5" && (isAccent || step === Math.floor(stepsPerBar / 2))) {
+                                const note = step === 0 ? bassRoot : clamp(bassRoot + 7, RANGES.bass[0], RANGES.bass[1]);
+                                trigger(layer, note, eighthSec * 1.25, t, 0.88 * sec.energy, tick, 290);
+                            } else if (st === "oct" && (step % 2 === 0 || isPoly)) {
+                                const note = step % 4 === 2 ? clamp(bassRoot + 12, RANGES.bass[0], RANGES.bass[1]) : bassRoot;
+                                trigger(layer, note, eighthSec * 0.85, t, 0.86 * sec.energy, tick, 200);
+                            } else if (st === "sync" && (isAccent || isPoly || Math.random() < 0.35)) {
+                                const note = Math.random() < 0.25 ? clamp(bassRoot + 7, RANGES.bass[0], RANGES.bass[1]) : bassRoot;
+                                trigger(layer, note, eighthSec * 0.85, t, (isAccent ? 0.92 : 0.76) * sec.energy, tick, 200);
+                            } else if (st === "walk" && step % 2 === 0) {
+                                const walkIv = plan.scaleObj.iv[((step / 2) | 0) % scaleLen];
+                                const note = clamp(bassRoot + walkIv, RANGES.bass[0], RANGES.bass[1]);
+                                trigger(layer, note, eighthSec * 1.5, t, 0.86 * sec.energy, tick, 350);
+                            }
+                        });
+
+                        // --- MELODY ---
+                        if (meloLayers.length > 0) {
+                            if (pendingEcho && pendingEcho.step === globalStep) {
+                                const echoLayer = meloLayers[(pendingEcho.layerIdx + 1) % meloLayers.length];
+                                trigger(echoLayer, pendingEcho.note, eighthSec * 1.15, t, 0.68 * sec.energy, tick, 250);
+                                pendingEcho = null;
+                            }
+
+                            if (step === 0 && plan.level >= 3 && Math.random() < (plan.level - 2) * 0.12) {
+                                currentMotif = mutateMotif(currentMotif, scaleLen, Math.floor(Math.random() * 6), plan.level);
+                            }
+
+                            const mItem = currentMotif[motifCursor % currentMotif.length];
+                            const fireChance = isAccent ? 0.84 : isPoly ? 0.78 : clamp(0.5 + plan.rhyTier * 0.06, 0.5, 0.86);
+
+                            if (!mItem.rest && Math.random() < fireChance) {
+                                const leadIdx = Math.floor(globalStep / Math.max(2, stepsPerBar)) % meloLayers.length;
+                                const lead = meloLayers[leadIdx];
+
+                                let baseNote;
+                                if (Math.random() < plan.escapeProb) {
+                                    const randDeg = Math.floor(Math.random() * scaleLen);
+                                    const octJump = plan.level >= 4 ? pick([-12, 0, 12]) : pick([0, 0, 12]);
+                                    baseNote = 60 + plan.keyPc + keyOff + plan.scaleObj.iv[randDeg] + sec.octShift + octJump;
+                                } else {
+                                    const degWrap = ((mItem.deg % scaleLen) + scaleLen) % scaleLen;
+                                    const octShift = Math.floor(mItem.deg / scaleLen) * 12;
+                                    const wildOct = (plan.level >= 5 && Math.random() < 0.25) ? pick([-12, 12]) : 0;
+                                    baseNote = 60 + plan.keyPc + keyOff + plan.scaleObj.iv[degWrap] + octShift + sec.octShift + wildOct;
+                                }
+
+                                if (Math.random() < plan.chromProb) {
+                                    baseNote += pick([-1, 1, 6, -6]);
+                                }
+
+                                const melMidi = clamp(baseNote, RANGES.melodic[0], RANGES.melodic[1]);
+                                const artMult = Math.random() < (0.14 + plan.level * 0.05) ? pick([0.4, 0.55, 1.65, 2.2]) : 0.9;
+                                const durSec = eighthSec * mItem.durSteps * artMult;
+                                const durTicks = mItem.durSteps * 220 * artMult;
+                                const vel = (0.82 + Math.random() * 0.16) * sec.energy;
+
+                                if (Math.random() < plan.dyadProb) {
+                                    const ivChoice = plan.level >= 5 ? pick([1, 2, 3, 4, 5, 6, 7, 9, 10]) : pick([3, 4, 5, 7, 9]);
+                                    const second = clamp(melMidi + (Math.random() < 0.5 ? ivChoice : -ivChoice), RANGES.melodic[0] - 5, RANGES.melodic[1]);
+                                    trigger(lead, [melMidi, second], durSec, t, vel, tick, durTicks);
+                                } else {
+                                    trigger(lead, melMidi, durSec, t, vel, tick, durTicks);
+                                }
+
+                                if (Math.random() < plan.ornamentProb) {
+                                    const subDiv = Math.random() < 0.35 ? (1 / 3) : 0.5;
+                                    const ornMidi = clamp(melMidi + pick([-2, -1, 1, 2, 3, -3, 12]), RANGES.melodic[0], RANGES.melodic[1]);
+                                    trigger(lead, ornMidi, eighthSec * 0.45, t + eighthSec * subDiv, vel * 0.85, tick + Math.round(240 * subDiv), 110);
+                                    if (plan.level >= 5 && Math.random() < 0.4) {
+                                        const orn2 = clamp(melMidi + pick([-1, 1, 2, 5, 7]), RANGES.melodic[0], RANGES.melodic[1]);
+                                        trigger(lead, orn2, eighthSec * 0.38, t + eighthSec * 0.72, vel * 0.8, tick + 170, 90);
+                                    }
+                                }
+
+                                if (!pendingEcho && Math.random() < plan.echoProb) {
+                                    pendingEcho = {
+                                        step: globalStep + pick([1, 2, 3]),
+                                        note: clamp(melMidi + pick([0, -12, 7, 5, -5]), RANGES.melodic[0] - 5, RANGES.melodic[1]),
+                                        layerIdx: leadIdx
+                                    };
+                                }
+
+                                motifCursor++;
+                            } else if (mItem.rest) {
+                                motifCursor++;
+                            }
+                        }
+
+                        // Lightweight beat & timer sync
+                        const capStep = step;
+                        Tone.Draw.schedule(() => {
+                            if (myId !== runId || !isPlaying) return;
+                            if (capStep === 0) {
+                                el.timerHud.textContent = fmtTime(performance.now() - playStartMs);
+                            }
+                            const pips = el.beatTrack.children;
+                            for (let i = 0; i < pips.length; i++) {
+                                pips[i].classList.toggle("on", i === capStep);
+                            }
+                        }, time);
+
+                        globalStep++;
+                        if (globalStep * 240 > totalMidiTicks) totalMidiTicks = globalStep * 240;
+                    }, "8n");
+
+                    Tone.Transport.start();
+                } catch (err) {
+                    console.error(err);
+                    isPlaying = false;
+                    layers.forEach(l => { try { l.node.dispose(); l.gain.dispose(); l.panner.dispose(); } catch (_) {} });
+                    el.generateBtn.disabled = false;
+                    el.stopBtn.disabled = true;
+                    setState("idle", "Ready", "Error. Try again.");
+                }
             }
 
             async function stopAndFinalize() {
@@ -1786,19 +1853,25 @@
                     try { if (l.node && typeof l.node.releaseAll === "function") l.node.releaseAll(); } catch (_) {}
                 });
 
-                await new Promise(r => setTimeout(r, 550));
-
-                if (recorder.state === "started") {
-                    try {
-                        const blob = await recorder.stop();
-                        if (recordingUrl) URL.revokeObjectURL(recordingUrl);
-                        recordingUrl = URL.createObjectURL(blob);
-                        currentBlobType = blob.type || "audio/webm";
-                        el.audioPreview.src = recordingUrl;
-                        el.previewWrap.classList.add("show");
-                        el.downloadAudioBtn.disabled = false;
-                    } catch (_) {}
+                if (isRecording || (recorder && recorder.state === "started")) {
+                    await new Promise(r => setTimeout(r, 550));
+                    if (recorder && recorder.state === "started") {
+                        try {
+                            const blob = await withTimeout(recorder.stop(), 1800, "Recorder stop");
+                            if (blob) {
+                                if (recordingUrl) URL.revokeObjectURL(recordingUrl);
+                                recordingUrl = URL.createObjectURL(blob);
+                                currentBlobType = blob.type || "audio/webm";
+                                el.audioPreview.src = recordingUrl;
+                                el.previewWrap.classList.add("show");
+                                el.downloadAudioBtn.disabled = false;
+                            }
+                        } catch (err) {
+                            console.warn("Save recording failed:", err);
+                        }
+                    }
                 }
+                isRecording = false;
 
                 el.downloadMidiBtn.disabled = midiEvents.length === 0;
                 el.generateBtn.disabled = false;
@@ -1879,13 +1952,13 @@
             // Controls
             el.volumeSlider.addEventListener("input", () => {
                 const v = parseFloat(el.volumeSlider.value);
-                if (!isMuted) masterGain.gain.rampTo(sliderToGain(v), 0.04);
+                if (masterGain && !isMuted) masterGain.gain.rampTo(sliderToGain(v), 0.04);
                 el.muteBtn.textContent = v <= 0.005 ? "Off" : "Vol";
             });
 
             el.muteBtn.addEventListener("click", () => {
                 isMuted = !isMuted;
-                masterGain.gain.rampTo(isMuted ? 0 : sliderToGain(parseFloat(el.volumeSlider.value)), 0.04);
+                if (masterGain) masterGain.gain.rampTo(isMuted ? 0 : sliderToGain(parseFloat(el.volumeSlider.value)), 0.04);
                 el.muteBtn.textContent = isMuted ? "Muted" : "Vol";
             });
 
@@ -1931,7 +2004,7 @@
             }
 
             function drawLoop(now) {
-                if (!isPlaying) {
+                if (!isPlaying || !fftAnalyser) {
                     rafId = null;
                     drawRestingFrame();
                     return;
